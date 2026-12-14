@@ -70,19 +70,6 @@ Anthropic, OpenAI, Google, and Ollama (local, or Ollama Cloud). You bring the ke
 
 Dwight sends data from your machine to the model provider you chose, using your key, and to nobody else. What each verb and each chat tool sends is a table in the source ([`Dwight/Data/PayloadContract.cs`](Dwight/Data/PayloadContract.cs)), checked by tests, and written out in [`docs/public/privacy.md`](docs/public/privacy.md). In short: Explain and Reorganise send structure (component types, wires, tree signatures), not values or geometry; Simplify's logic mode adds the source of any script component; Diagnose also forwards Grasshopper's own error text verbatim; converting to a script sends the constant values it needs.
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
-Signed files are built by GitHub Actions from the source in this repository, and each signing request is approved by hand. Nothing built on a personal machine is signed.
-
-Team roles:
-
-- Committers and reviewers: [Tharun Eswar](https://github.com/tharuneswarj)
-- Approvers: [Tharun Eswar](https://github.com/tharuneswarj)
-
-Privacy policy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Dwight sends data only to the model provider you choose, with your own key; what each tool sends is listed in [`docs/public/privacy.md`](docs/public/privacy.md).
-
 ## How it works
 
 The governing rule: **the language model supplies semantic judgement; the plugin computes all structure and geometry.** Every id, coordinate, bound, segmentation and validation is deterministic C#. The plugin builds an internal graph of your selection with short-integer ids, projects a task-specific payload from it, sends that over HTTPS with your key, validates what comes back against the graph before showing or applying anything, and discards the graph afterwards.
