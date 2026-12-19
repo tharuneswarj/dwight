@@ -241,8 +241,10 @@ namespace Dwight.Agent.Tests
       // sources - the CATALOGUE (what you can do to the canvas, and the MCP list_tools response) and the
       // HOST set (what you can do in this surface). The rule that matters is unchanged: two declared
       // sources, never an undeclared third.
+      // AMENDED at v1.1 step 1: a third declared source, the direct gh_ tools the MCP server also serves, held to the direct turn.
       var known = AgentToolCatalog.All().Select(t => t.Name)
         .Concat(AgentHostTools.All().Select(t => t.Name))
+        .Concat(Dwight.Direct.DirectToolCatalog.All().Select(t => t.Name))
         .ToHashSet();
 
       foreach (var capability in (TurnCapability[])System.Enum.GetValues(typeof(TurnCapability)))

@@ -7,6 +7,33 @@
 <style>/*__DWIGHT_COMPONENTS__*/</style>
 <style>
   html,body{height:100%;overflow:hidden}
+  .memrow{display:flex;align-items:center;gap:var(--space-s);padding:var(--space-xs) 0}
+  .memedit textarea{width:100%;box-sizing:border-box;padding:var(--space-xs);font:var(--type-control) var(--font-mono);color:var(--text);background:var(--inset);border:var(--border-w) solid var(--border);resize:vertical}
+  .memtext{flex:1;min-width:0}
+  .memacts{flex:none;display:flex;gap:var(--space-2xs)}
+  .memgroup{margin-top:var(--space-l);font:var(--type-label) var(--font-body);color:var(--text)}
+  .memprojects{margin-left:var(--space-xs);padding-left:var(--space-m);border-left:var(--border-w) solid var(--border)}
+  .memprojects > .hint{padding:var(--space-s) 0}
+  .memcard{padding:var(--space-s) 0;border-bottom:var(--border-w) solid var(--border)}
+  .memknow{margin:var(--space-2xs) 0 0;padding:var(--space-s) var(--space-s) var(--space-s) var(--space-l);font:var(--type-caption) var(--font-body);color:var(--body);background:var(--inset)}
+  .memknow li{margin:0 0 var(--space-2xs)}
+  .memknow li[hidden]{display:none}
+  .memknow .memnone{list-style:none;color:var(--subtle)}
+  .memmore{margin-top:var(--space-xs);padding:0;font:var(--type-caption) var(--font-body);color:var(--accent-ink);background:transparent;border:0;cursor:pointer}
+  .memoff{font:var(--type-body) var(--font-body);color:var(--subtle)}
+  .memoff[hidden]{display:none}
+  .projpage{margin-top:var(--space-s);padding:var(--space-s);border:var(--border-w) solid var(--border)}
+  .projpage input{flex:1;min-width:0;height:var(--control-h-sm);padding:0 var(--space-xs);font:var(--type-control) var(--font-body);color:var(--text);background:var(--inset);border:var(--border-w) solid var(--border)}
+  .memname{font:var(--type-label) var(--font-body);color:var(--text)}
+  .mcprow{display:flex;align-items:center;gap:var(--space-s);padding:var(--space-xs) 0}
+  .mcptext{flex:1;min-width:0}
+  .mcpname{font:var(--type-label) var(--font-body);color:var(--text)}
+  .mcpsaid{margin-top:var(--space-s);padding:var(--space-s);font:var(--type-caption) var(--font-body);color:var(--body);background:var(--inset);border-left:var(--border-w-strong) solid var(--accent)}
+  .mcpsaid[hidden]{display:none}
+  .infobtn{display:inline-grid;place-items:center;margin-left:var(--space-2xs);padding:0;vertical-align:middle;color:var(--subtle);background:transparent;border:0;cursor:pointer;opacity:.55}
+  .infobtn:hover,.infobtn:focus-visible,.infobtn[aria-expanded="true"]{opacity:1;color:var(--accent-ink)}
+  .field > .hint[hidden],.pane > .hint[hidden],.railitem[hidden]{display:none}
+  .navtitle .infobtn{margin-left:var(--space-xs)}
 </style></head>
 <body>
 <!--__DWIGHT_ICONS__-->
@@ -17,28 +44,56 @@
       <button class="iconbtn" title="Close" onclick="dwightSend('close')"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
     </div>
     <!-- Brief BO (Tharun): start from what the user came to do. They come rarely: to connect a key, change the model, change how much Dwight asks, turn
-         something on or off, see what they have spent. So one group at a time, a rail of icons that opens into words on hover or focus, over the content so
-         nothing jumps, and a dropdown for every choice with each option's sentence in its menu. Pinned sentences keep their exact words here; a dropdown
-         reads its options from this markup when the page loads. -->
+         something on or off, see what they have spent. So one group at a time, and a dropdown for every choice with each option's sentence in its menu.
+         Tharun, 18 Dec: a sidebar like Claude Desktop's, always named, with a search at its top; the verbs' pages sit in one Tools fold, and Memory has
+         its own page that shows what Dwight knows. -->
     <div class="navwrap">
-      <div class="railslot" id="railslot"><nav class="railin" aria-label="Settings">
+      <nav class="side" id="side" aria-label="Settings">
+        <div class="sidesearch"><svg class="ic sm" aria-hidden="true"><use href="#ic-search"/></svg>
+          <input id="search" type="search" placeholder="Search" aria-label="Search settings" autocomplete="off" oninput="dwightSearch(this.value)" onkeydown="if(event.key==='Escape'){this.value='';dwightSearch('');}" /></div>
         <div class="raillist">
-          <button class="railitem" data-g="Connection" title="Connection" onclick="dwightSettingsGo('Connection')"><svg class="ic" aria-hidden="true"><use href="#ic-connection"/></svg><span class="railword">Connection</span></button>
-          <button class="railitem" data-g="Model" title="Model" onclick="dwightSettingsGo('Model')"><svg class="ic" aria-hidden="true"><use href="#ic-model"/></svg><span class="railword">Model</span></button>
-          <button class="railitem" data-g="Explain" title="Explain" onclick="dwightSettingsGo('Explain')"><svg class="ic" aria-hidden="true"><use href="#ic-explain"/></svg><span class="railword">Explain</span></button>
-          <button class="railitem" data-g="Build" title="Build" onclick="dwightSettingsGo('Build')"><svg class="ic" aria-hidden="true"><use href="#ic-build"/></svg><span class="railword">Build</span></button>
-          <button class="railitem" data-g="Reorganise" title="Reorganise" onclick="dwightSettingsGo('Reorganise')"><svg class="ic" aria-hidden="true"><use href="#ic-reorganise"/></svg><span class="railword">Reorganise</span></button>
-          <button class="railitem" data-g="Notes" title="Notes" onclick="dwightSettingsGo('Notes')"><svg class="ic" aria-hidden="true"><use href="#ic-note"/></svg><span class="railword">Notes</span></button>
-          <button class="railitem" data-g="You" title="You" onclick="dwightSettingsGo('You')"><svg class="ic" aria-hidden="true"><use href="#ic-you"/></svg><span class="railword">You</span></button>
-          <button class="railitem" data-g="Usage" title="Usage" onclick="dwightSettingsGo('Usage')"><svg class="ic" aria-hidden="true"><use href="#ic-usage"/></svg><span class="railword">Usage</span></button>
-          <button class="railitem" data-g="About" title="About" onclick="dwightSettingsGo('About')"><svg class="ic" aria-hidden="true"><use href="#ic-about"/></svg><span class="railword">About</span></button>
+          <button class="railitem" data-g="Connection" onclick="dwightSettingsGo('Connection')"><svg class="ic" aria-hidden="true"><use href="#ic-connection"/></svg><span class="railword">Connection</span></button>
+          <button class="railitem" data-g="Model" onclick="dwightSettingsGo('Model')"><svg class="ic" aria-hidden="true"><use href="#ic-model"/></svg><span class="railword">Model</span></button>
+          <button class="railitem" data-g="MCP" onclick="dwightSettingsGo('MCP')"><svg class="ic" aria-hidden="true"><use href="#ic-code"/></svg><span class="railword">MCP</span></button>
+          <button class="railitem railfold" id="toolsfold" aria-expanded="true" aria-controls="toolslist" onclick="dwightToolsFold(this.getAttribute('aria-expanded')!=='true')"><svg class="ic" aria-hidden="true"><use href="#ic-tools"/></svg><span class="railword">Tools</span><svg class="ic sm foldcaret" aria-hidden="true"><use href="#ic-caret"/></svg></button>
+          <div class="railsub" id="toolslist">
+            <button class="railitem" data-g="Explain" data-in="Tools" onclick="dwightSettingsGo('Explain')"><svg class="ic" aria-hidden="true"><use href="#ic-explain"/></svg><span class="railword">Explain</span></button>
+            <button class="railitem" data-g="Build" data-in="Tools" onclick="dwightSettingsGo('Build')"><svg class="ic" aria-hidden="true"><use href="#ic-build"/></svg><span class="railword">Build</span></button>
+            <button class="railitem" data-g="Reorganise" data-in="Tools" onclick="dwightSettingsGo('Reorganise')"><svg class="ic" aria-hidden="true"><use href="#ic-reorganise"/></svg><span class="railword">Reorganise</span></button>
+            <button class="railitem" data-g="Notes" data-in="Tools" onclick="dwightSettingsGo('Notes')"><svg class="ic" aria-hidden="true"><use href="#ic-note"/></svg><span class="railword">Notes</span></button>
+          </div>
+          <button class="railitem" data-g="Memory" onclick="dwightSettingsGo('Memory')"><svg class="ic" aria-hidden="true"><use href="#ic-memory"/></svg><span class="railword">Memory</span></button>
+          <button class="railitem" data-g="You" onclick="dwightSettingsGo('You')"><svg class="ic" aria-hidden="true"><use href="#ic-you"/></svg><span class="railword">You</span></button>
+          <button class="railitem" data-g="Usage" onclick="dwightSettingsGo('Usage')"><svg class="ic" aria-hidden="true"><use href="#ic-usage"/></svg><span class="railword">Usage</span></button>
+          <button class="railitem" data-g="About" onclick="dwightSettingsGo('About')"><svg class="ic" aria-hidden="true"><use href="#ic-about"/></svg><span class="railword">About</span></button>
         </div>
-        <button class="railitem railpin" id="railpin" title="Keep names" aria-pressed="false" onclick="setRailPin(this.getAttribute('aria-pressed')!=='true')"><svg class="ic" aria-hidden="true"><use href="#ic-pin"/></svg><span class="railword">Keep names</span></button>
-      </nav></div>
+      </nav>
       <div class="form" id="form">
 
         <section class="pane" data-pane="Connection">
           <h1 class="navtitle">Connection</h1>
+          <!-- Brief FY (ADR-110): what Explain, Reorganise, Simplify and Diagnose run on. Dwight never offers a sign-in of its own: Sign in opens Claude Code's own, and the row updates by itself once it is done (17 Dec). -->
+          <!-- Streamline redesign (17 Dec, Tharun): "Run on", and the page shows only what the chosen one needs. -->
+          <div class="field"><label>Run on</label><div class="dd" id="engine" data-vals="apikey claudecode codex">
+              <div class="opt">API key: your own key from Anthropic, OpenAI, Google or another provider, or a local Ollama</div>
+              <div class="opt">Claude Code: routes through your own installed and signed-in Claude Code, on your Claude plan</div>
+              <div class="opt">Codex: routes through your own installed and signed-in Codex, on your ChatGPT plan</div></div>
+            <div class="hint">What every tool, Build included, runs on. API key: your own key with a provider, or a local Ollama. Claude Code: your own installed and signed-in Claude Code, on your Claude plan. Codex: your own installed and signed-in Codex, on your ChatGPT plan.</div></div>
+          <!-- Brief GS: the Codex row. Sign in opens Codex's own codex login; the model list is Codex's own, for the account signed in. -->
+          <div class="field" id="cxfield" hidden>
+            <div class="keyrow"><span class="keydot" id="cxdot"></span><span class="st" id="cxst">Not checked yet</span></div>
+            <div class="row2 rowgap"><button class="btn" onclick="dwightSend('cx:check')">Check</button>
+              <button class="btn" id="cxsignin" onclick="dwightSend('cx:signin')">Sign in</button></div></div>
+          <div class="field" id="cxmodelfield" hidden><label>Codex model</label><div class="dd" id="cxmodel"></div>
+            <div class="hint">The model Codex runs Dwight on. Codex's default leaves it to Codex's own list for your account, not the model in your Codex config.</div></div>
+          <div class="field" id="ccfield" hidden>
+            <div class="keyrow"><span class="keydot" id="ccdot"></span><span class="st" id="ccst">Not checked yet</span></div>
+            <div class="row2 rowgap"><button class="btn" onclick="dwightSend('cc:check')">Check</button>
+              <button class="btn" id="ccsignin" onclick="dwightSend('cc:signin')">Sign in</button></div>
+            <!-- Brief GM: Dwight keeps Claude Code's own CLAUDE.md files and auto memory out of its runs; this lets the CLAUDE.md files back in. Auto memory stays off. -->
+            <div class="swrow"><label>Use my CLAUDE.md</label><button class="sw" id="ccownmd" role="switch" aria-label="Use my CLAUDE.md" aria-checked="false" onclick="setCcOwnMd(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
+            <div class="hint swsent" id="hint-ccownmd" hidden>Your own CLAUDE.md instructions load into Dwight's Claude Code runs. Claude Code's auto memory stays off either way.</div></div>
+          <div id="apikeyslot"><div id="apikeyblock">
           <div class="field"><label>Provider</label><div class="dd" id="provider"></div></div>
           <div class="localbadge" id="localbadge"><svg class="ic sm" aria-hidden="true"><use href="#ic-lock"/></svg><span id="localtext">Fully local. Nothing leaves your machine.</span></div>
           <div class="field keyfield"><label id="keyhead">API key</label>
@@ -60,6 +115,7 @@
             <div class="recon" id="recon"></div>
             <details class="fold"><summary>What the dots mean</summary><div class="hint">Green = callable · Amber = not on this key (e.g. a paid-only preview) · Red = unknown id (fix it in the catalogue).
               <div id="localnote" class="hintgap">Local (Ollama) models are free and private but slower and hardware-dependent (see each model's min VRAM); they suit a quick explanation more than a deep diagnosis.</div></div></details></div>
+          </div></div>
         </section>
 
         <section class="pane" data-pane="Model" hidden>
@@ -73,6 +129,33 @@
             <div class="hint">Dwight picks the right model for each task; the profile only slides spend/latency where the task allows.</div></div>
           <div class="field"><label>Pin a model</label><div class="dd" id="override"></div>
             <div class="hint">Overrides the profile, for all actions.</div></div>
+        </section>
+
+        <!-- Streamline redesign (17 Dec, Tharun): MCP mode, its own page. Off: nothing here but the switch, and no MCP item in the menu.
+             On: the server runs and starts with Grasshopper, and each outside app has one Connect button that does all of its setup. -->
+        <section class="pane" data-pane="MCP" hidden>
+          <h1 class="navtitle">MCP</h1>
+          <div class="field swfield"><div class="swrow"><label>MCP mode</label><button class="sw" id="mcpmode" role="switch" aria-label="MCP mode" aria-checked="false" onclick="setMcpMode(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
+            <div class="hint">Let an AI app outside Rhino (Claude Desktop, the Claude Code CLI, or the Codex app or CLI) read and change your Grasshopper canvas through Dwight. Dwight's own tools keep working beside it. Off by default.</div>
+            <div class="hint" id="mcpfound" hidden></div></div>
+          <div id="mcpon" hidden>
+            <div class="field"><div class="keyrow"><span class="keydot" id="mcpdot"></span><span class="st" id="mcpst">Server stopped</span></div></div>
+            <div class="field"><label>Connect an app</label>
+              <div class="hint">One click each. It writes that app's own settings on this computer; then start a new session in the app.</div>
+              <div class="mcprow"><div class="mcptext"><div class="mcpname">Claude Desktop</div><div class="hint" id="mcp-desktop-st">Not connected</div></div><button class="btn" id="mcp-desktop-btn" onclick="dwightMcpRow('desktop')">Connect</button></div>
+              <div class="mcprow"><div class="mcptext"><div class="mcpname">Claude Code CLI</div><div class="hint" id="mcp-claudecode-st">Not connected</div></div><button class="btn" id="mcp-claudecode-btn" onclick="dwightMcpRow('claudecode')">Connect</button></div>
+              <div class="mcprow"><div class="mcptext"><div class="mcpname">Codex (app or CLI)</div><div class="hint" id="mcp-codex-st">Not connected</div></div><button class="btn" id="mcp-codex-btn" onclick="dwightMcpRow('codex')">Connect</button></div>
+              <!-- Tharun, 18 Dec: what a Connect or Disconnect did, under the rows it is about, whole, not cut off in the footer. -->
+              <div class="mcpsaid" id="mcpsaid" role="status" hidden></div></div>
+            <details class="fold"><summary>Advanced</summary>
+              <div class="field"><label>Another app</label>
+                <div class="hint">Copies a command that connects any app that takes one. Paste it into a terminal (PowerShell), not Rhino's command line. It holds the server's token.</div>
+                <div class="row2 rowgap"><button class="btn" onclick="dwightSend('mcp:copy')">Copy the connect command</button></div></div>
+              <div class="field"><label>Token</label>
+                <div class="hint">A new token stops every app connected with the old one. The Claude Code and Codex CLIs are updated by themselves; Claude Desktop and copied commands need Connect again.</div>
+                <div class="row2 rowgap"><button class="btn" onclick="dwightSend('mcp:newtoken')">New token</button></div></div>
+              <div class="hint" id="mcpurl"></div></details>
+          </div>
         </section>
 
         <section class="pane" data-pane="Explain" hidden>
@@ -102,7 +185,7 @@
               <div class="opt">30: for a very large definition; each step costs tokens.</div>
               <div class="opt">40: the most a turn may take; each step costs tokens.</div></div>
             <div class="hint"><div class="optnote">How many steps a chat turn may take before Dwight asks it to say where it got to. Every chat takes this from its next turn. An approved build has its own budget of 30. A longer task, such as a build with many regions or a long script, may need more steps; raise this if turns end before the work is done.</div></div></div>
-          <!-- On or off is a switch. Full control's warning and web search's privacy sentence do not hide behind an icon: they show when it is on. -->
+          <!-- On or off is a switch. Tharun, 18 Dec: Full control's warning and web search's privacy sentence sit behind the info icon too, like every other explanation. -->
           <div class="field swfield"><div class="swrow"><label>Full control</label><button class="sw" id="fullcontrol" role="switch" aria-label="Full control" aria-checked="false" onclick="setFullControl(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
             <div class="hint swsent" id="hint-fullcontrol" hidden>Full control: everything Build has, plus Dwight can run a script you have read, with full access to Rhino and this definition. Dwight cannot check what such a script does, and one Ctrl-Z may not undo everything it touches. It costs more tokens, and nothing it does is proven. For people who know Grasshopper and Rhino and want speed. Turn it on only when you need it. With the Do not ask approval mode, a script runs without asking, and you read it afterwards.</div></div>
           <div class="field swfield"><div class="swrow"><label>Web search</label><button class="sw" id="websearch" role="switch" aria-label="Web search" aria-checked="false" onclick="setWebSearch(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
@@ -116,18 +199,33 @@
               <div class="opt">Hidden</div>
               <div class="opt">Solid</div></div>
             <div class="hint">Long wires that cross between groups can be faded, hidden, or left solid. Display-only - your wiring is never changed.</div></div>
-          <div class="field"><label>Arrangement</label><div class="dd" id="arrangement" data-vals="compact hchain vertical grid">
+          <div class="field"><label>Arrangement</label><div class="dd" id="arrangement" data-vals="flow compact hchain vertical grid">
+              <div class="opt">Flow: Every wire runs left to right, groups as bands - the default.</div>
               <div class="opt">Compact: Dense, balanced packing - the general-purpose read.</div>
               <div class="opt">Chain: One left-to-right row - reads like a sentence.</div>
               <div class="opt">Vertical: One top-to-bottom column - the vertical read.</div>
               <div class="opt">Grid: Columns by flow stage - maximum air, the poster read.</div></div>
-            <div class="hint">How Reorganise packs the groups: Compact = dense · Chain = one row · Vertical = one column · Grid = columns by depth. You can also switch this from the result after any Reorganise. Layout-only.</div></div>
+            <div class="hint">How Reorganise packs the groups: Flow = one left-to-right flow · Compact = dense · Chain = one row · Vertical = one column · Grid = columns by depth. You can also switch this from the result after any Reorganise. Layout-only.</div></div>
+          <div class="field"><label>Inputs</label><div class="dd" id="inputscol" data-vals="on off">
+              <div class="opt">One column: A group's sliders, toggles and value lists line up at its left.</div>
+              <div class="opt">Next to use: Each input sits just before what it feeds.</div></div>
+            <div class="hint">Where Flow puts a group's inputs. Layout-only.</div></div>
         </section>
 
         <section class="pane" data-pane="Notes" hidden>
           <h1 class="navtitle">Notes</h1>
           <div class="field swfield"><div class="swrow"><label>Show notes</label><button class="sw" id="shownotes" role="switch" aria-label="Show notes" aria-checked="true" onclick="setShowNotes(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
             <div class="hint swsent">Hiding notes only takes them off the canvas. Dwight still reads them, and a note still goes to your provider with the component it is on.</div></div>
+        </section>
+
+        <!-- Tharun, 18 Dec: Memory is its own page, and it shows what Dwight knows: each file's lines in place, with Edit, Open and Clear beside it.
+             Brief GP: Projects (preview) is the switch; every row arrives worded from MemoryOverview, and the page places text only. -->
+        <section class="pane" data-pane="Memory" hidden>
+          <h1 class="navtitle">Memory</h1>
+          <div class="field swfield"><div class="swrow"><label>Projects (preview)</label><button class="sw" id="projects" role="switch" aria-label="Projects (preview)" aria-checked="false" onclick="setProjects(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
+            <div class="hint swsent" id="hint-projects" hidden>Dwight keeps memory as plain Markdown files on this computer: who you are, the rules of where you work, each project, and where each file was left. It is sent to the model with each chat: to your chosen provider with an API key, to Anthropic under your plan in Claude Code mode, and to any agent connected to Dwight's MCP server. Secrets such as keys and passwords are never saved.</div></div>
+          <div class="memoff" id="memoff">Off. Turn it on and what Dwight learns about you, how you work and each project shows here.</div>
+          <div class="field" id="memfield" hidden><label>What Dwight knows</label><div id="memlist"></div></div>
         </section>
 
         <section class="pane" data-pane="You" hidden>
@@ -146,25 +244,15 @@
              Brief BC: going to this group asks the plugin for the totals (usage:open), so nothing is read until then. -->
         <section class="pane" data-pane="Usage" hidden>
           <h1 class="navtitle">Usage</h1>
-          <!-- Brief CS: LargeRun decides; this only places the choice. Zero is a real value, so the shell reads it with no fallback. -->
-          <div class="field"><label>Ask above</label><div class="dd" id="askover" data-vals="0 5 10 25 50 100 200">
-              <div class="opt">Never: Dwight does not ask, whatever a verb's read may cost.</div>
-              <div class="opt">5 cents</div>
-              <div class="opt">10 cents</div>
-              <div class="opt">25 cents: the default.</div>
-              <div class="opt">50 cents</div>
-              <div class="opt">$1</div>
-              <div class="opt">$2</div></div>
-            <div class="hint"><div class="optnote">Ask before a verb run whose estimated cost is at or above this; Never does not ask; an unpriced model asks at the size that would cost this on Claude Sonnet 5. The estimate is Dwight's: the read and the answer, from the read's size, the catalogue's price and what your recent runs measured. The chat does not ask.</div></div></div>
           <div id="usage">
-            <div class="field"><table class="usage" id="usage-periods">
-            <thead><tr><th>Period</th><th>Runs</th><th>Turns</th><th>In</th><th>Out</th><th>Cost</th></tr></thead>
-            <tbody><tr><td colspan="6" class="empty">Reading your spend…</td></tr></tbody></table></div>
-            <div class="field"><div class="dd" id="usage-period" data-vals="0 1 2 3">
+            <div class="field"><label>Show</label><div class="dd" id="usage-period" data-vals="0 1 2 3">
               <div class="opt">Today</div>
               <div class="opt">7 days</div>
               <div class="opt">Month</div>
               <div class="opt">All time</div></div></div>
+            <div class="field"><table class="usage" id="usage-periods">
+            <thead><tr><th>Period</th><th>Runs</th><th>Turns</th><th>In</th><th>Out</th><th>Cost</th></tr></thead>
+            <tbody><tr><td colspan="6" class="empty">Reading your spend…</td></tr></tbody></table></div>
             <div class="field"><label>By model</label><table class="usage" id="usage-model">
             <thead><tr><th>Model</th><th>Runs</th><th>Turns</th><th>In</th><th>Out</th><th>Cost</th></tr></thead><tbody></tbody></table></div>
             <div class="field"><label>By verb</label><table class="usage" id="usage-verb">
@@ -176,6 +264,16 @@
             <div class="field row2 rowgap"><button class="btn" onclick="dwightSend('usage:export')">Export CSV...</button>
             <button class="btn" onclick="dwightSend('usage:folder')">Open folder</button></div>
           </div>
+          <!-- Brief CS: LargeRun decides; this only places the choice. Zero is a real value, so the shell reads it with no fallback. -->
+          <div class="field"><label>Ask above</label><div class="dd" id="askover" data-vals="0 5 10 25 50 100 200">
+              <div class="opt">Never: Dwight does not ask, whatever a verb's read may cost.</div>
+              <div class="opt">5 cents</div>
+              <div class="opt">10 cents</div>
+              <div class="opt">25 cents: the default.</div>
+              <div class="opt">50 cents</div>
+              <div class="opt">$1</div>
+              <div class="opt">$2</div></div>
+            <div class="hint"><div class="optnote">Ask before a verb run whose estimated cost is at or above this; Never does not ask; an unpriced model asks at the size that would cost this on Claude Sonnet 5. The estimate is Dwight's: the read and the answer, from the read's size, the catalogue's price and what your recent runs measured. The chat does not ask.</div></div></div>
         </section>
 
         <section class="pane" data-pane="About" hidden>
@@ -204,6 +302,11 @@
               documented on the privacy page of the public docs (docs/public/privacy.md), which is generated from the same
               contract.</div></details></div>
         </section>
+        <!-- Tharun, 18 Dec: the sidebar's search. Every page's titles, labels, options and explanations are searched in place; a result opens its page at the setting. -->
+        <section class="pane" id="searchpane" hidden>
+          <h1 class="navtitle">Search</h1>
+          <div id="searchlist"></div>
+        </section>
       </div>
     </div>
     <div class="foot"><span class="meta" id="status"></span><span class="spacer"></span>
@@ -217,13 +320,38 @@
   var THEME='system', GROUP='Connection';
   // One group at a time. Going to Usage asks the plugin for its totals, so the ledger is read only when it is wanted.
   function dwightSettingsGo(id){ var was=GROUP; GROUP=id;
+    var q=document.getElementById('search'); if(q && q.value){ q.value=''; }
+    if(was!==id){ dwightSetStatus(''); dwightMcpSaid(''); }   // a sentence about another page does not follow you
     document.querySelectorAll('.pane').forEach(function(p){ p.hidden=p.getAttribute('data-pane')!==id; });
-    document.querySelectorAll('.railitem[data-g]').forEach(function(b){ var on=b.getAttribute('data-g')===id; b.classList.toggle('on',on); b.setAttribute('aria-current',on?'page':'false'); });
+    document.querySelectorAll('.railitem[data-g]').forEach(function(b){ var on=b.getAttribute('data-g')===id; b.classList.toggle('on',on); b.setAttribute('aria-current',on?'page':'false');
+      if(on && b.getAttribute('data-in')==='Tools') dwightToolsFold(true); });
     var f=document.getElementById('form'); if(f) f.scrollTop=0;
     if(id==='Usage'&&was!=='Usage') dwightSend('usage:open'); }
-  // The rail's names stay open, pushing the content aside; the choice is a real setting, remembered by the plugin.
-  function dwightRailPin(on){ document.getElementById('railslot').classList.toggle('pinned',!!on); document.getElementById('railpin').setAttribute('aria-pressed',on?'true':'false'); }
-  function setRailPin(on){ dwightRailPin(on); dwightSend('railpin:'+(on?'on':'off')); }
+  // Tharun, 18 Dec: Explain, Build, Reorganise and Notes fold under Tools. Open by default; a page inside it opens it.
+  function dwightToolsFold(open){ var b=document.getElementById('toolsfold'); if(!b) return; b.setAttribute('aria-expanded',open?'true':'false'); document.getElementById('toolslist').hidden=!open; }
+  // Tharun, 18 Dec: the sidebar's search, as Claude Desktop's. It reads the page's own words (titles, labels, options, explanations, folded ones
+  // included) so there is no second list to keep; a page the current Run on hides is left out. Each result opens its page at the setting.
+  function searchText(el){ return (el.textContent||'').replace(/\s+/g,' ').trim(); }
+  function dwightSearch(q){ q=(q||'').toLowerCase().trim(); var pane=document.getElementById('searchpane'), list=document.getElementById('searchlist'); if(!pane) return;
+    if(!q){ pane.hidden=true; var keep=GROUP; GROUP=null; dwightSettingsGo(keep); return; }
+    var words=q.split(/\s+/), hits=[];
+    document.querySelectorAll('.pane[data-pane]').forEach(function(p){ var g=p.getAttribute('data-pane'), item=document.querySelector('.railitem[data-g="'+g+'"]'); if(item && item.hidden) return;
+      var title=g, inTools=item && item.getAttribute('data-in')==='Tools';
+      p.querySelectorAll('.field').forEach(function(f){ for(var up=f; up && up!==p; up=up.parentElement){ if(up.hidden) return; }   // what this Run on or mode hides is not offered
+        var lab=f.querySelector('label'); if(!lab) return; var name=searchText(lab); var all=(title+' '+name+' '+searchText(f)).toLowerCase();
+        if(words.every(function(w){ return all.indexOf(w)>=0; })) hits.push({ g:g, path:(inTools?'Tools \u203a ':'')+title, name:name, el:f }); });
+      if(words.every(function(w){ return title.toLowerCase().indexOf(w)>=0; }) && !hits.some(function(h){ return h.g===g; })) hits.push({ g:g, path:inTools?'Tools':'', name:title, el:null }); });
+    document.querySelectorAll('.pane').forEach(function(p){ p.hidden=p!==pane; });
+    document.querySelectorAll('.railitem[data-g]').forEach(function(b){ b.classList.remove('on'); b.setAttribute('aria-current','false'); });
+    // a setting whose own name matches comes before one that matches only in its explanation
+    hits.sort(function(x,y){ var a=words.every(function(w){ return x.name.toLowerCase().indexOf(w)>=0; }), b=words.every(function(w){ return y.name.toLowerCase().indexOf(w)>=0; }); return (b?1:0)-(a?1:0); });
+    list.textContent='';
+    if(!hits.length){ var none=document.createElement('div'); none.className='hint'; none.textContent='No setting matches "'+q+'".'; list.appendChild(none); return; }
+    hits.forEach(function(h){ var r=document.createElement('button'); r.type='button'; r.className='searchhit';
+      var n=document.createElement('span'); n.className='searchname'; n.textContent=h.name; r.appendChild(n);
+      if(h.path){ var w=document.createElement('span'); w.className='searchwhere'; w.textContent=h.path; r.appendChild(w); }
+      r.onclick=function(){ dwightSettingsGo(h.g); if(h.el){ h.el.scrollIntoView({ block:'center' }); h.el.classList.remove('found'); void h.el.offsetWidth; h.el.classList.add('found'); } };
+      list.appendChild(r); }); }
   // A dropdown's options are read from its markup: "Name: its sentence", in the order of data-vals, so the words live in one place.
   function ddOpts(id){ var el=document.getElementById(id); if(el._opts) return el._opts; var vals=(el.getAttribute('data-vals')||'').split(' ');
     var opts=[].map.call(el.querySelectorAll('.opt'),function(o,i){ var t=o.textContent, c=t.indexOf(': '); return { value:vals[i], name:c>0?t.slice(0,c):t, sentence:c>0?t.slice(c+2):'' }; });
@@ -237,13 +365,17 @@
     ddMake(document.getElementById('override'),{ label:'Pin a model', value:d['override'], options:(d.overrides||[]).map(function(p){ return { value:p.id, name:p.name, sentence:p.sentence||'' }; }), onPick:function(v){ dwightSend('override:'+v); } });
     renderRecon(d.models||[]);
     THEME=d.theme; choice('theme','Theme',THEME,setTheme);
+    choice('engine','Run on',d.engine||'apikey',setEngine); dwightClaude(d.engine, d.ccState, d.ccSentence); dwightCodex(d.engine, d.cxState, d.cxSentence, d.cxModels, d.cxModel); dwightMcp(d.mcp);
     choice('wires','Wires between groups',d.wires||'faint',setWires);
-    choice('arrangement','Arrangement',d.arrangement||'compact',setArrangement);
+    choice('arrangement','Arrangement',d.arrangement||'flow',setArrangement);
+    choice('inputscol','Inputs',d.inputsColumn||'on',setInputsColumn);
     choice('buildstyle','Build style',d.buildStyle||'components',setBuildStyle);
     choice('approval','Approval',d.approvalMode||'ask',setApproval);
     choice('steps','Steps per turn',String(d.stepsPerTurn||12),setSteps);
     choice('askover','Ask above',String(d.askOverCents),setAskOver);
     markSwitch('fullcontrol','hint-fullcontrol',!!d.fullControl);
+    markSwitch('projects','hint-projects',!!d.projectsPreview); dwightMemoryOn(!!d.projectsPreview); dwightMemory(d.memory);
+    markSwitch('ccownmd','hint-ccownmd',!!d.ccOwnClaudeMd);
     markSwitch('websearch','hint-websearch',!!d.webSearch);
     dwightShowNotes(d.showNotes!==false);
     document.getElementById('walkdim').setAttribute('aria-checked',d.walkDim?'true':'false');
@@ -255,7 +387,6 @@
     var docs=document.getElementById('docsbtn'); if(docs) docs.style.display = d.docs ? '' : 'none';
     var keyhelp=document.getElementById('keyhelp'); if(keyhelp) keyhelp.hidden = !d.keys;
     var build=document.getElementById('buildline'); if(build){ build.textContent = d.build ? 'Dwight ' + d.build : ''; build.hidden = !d.build; }
-    dwightRailPin(!!d.railPinned);
     document.body.classList.toggle('dark', d.applied==='dark'); }
   // Brief CW: what the profile costs against Balanced. The host's sentence, placed as text.
   function dwightPostureLine(t){ var e=document.getElementById('postureline'); e.textContent=t||''; e.hidden=!t; }
@@ -273,12 +404,129 @@
   function dwightReconcile(json){ try{ renderRecon(JSON.parse(json)); }catch(e){} }
   function setTheme(t){ THEME=t; dwightSend('theme:'+t); }
   function setWires(w){ dwightSend('wires:'+w); }
+  function setEngine(v){ dwightClaude(v, 'checking', 'Checking Claude Code…'); dwightCodex(v, 'checking', 'Checking Codex…'); dwightSend('engine:'+v); }
+  // Brief FY: the Claude Code row. The host sends the state and its sentence; the page places them as text.
+  // Streamline redesign (17 Dec): Connection shows only the chosen Run on. With Claude Code, the key block moves under Build and the Model group hides.
+  // Brief GR: on Claude Code nothing uses the key, Build included, so the key block hides with the Model page.
+  // Brief GS: Codex is the same: no key, no Model page.
+  function dwightRunOn(engine){ var cc = engine==='claudecode' || engine==='codex', blk=document.getElementById('apikeyblock'); if(!blk) return;
+    blk.hidden=cc;
+    var m=document.querySelector('.railitem[data-g="Model"]'); if(m) m.hidden=cc;
+    if(cc && GROUP==='Model') dwightSettingsGo('Connection'); }
+  function dwightClaude(engine, state, sentence){ var f=document.getElementById('ccfield'); if(!f) return; f.hidden = engine!=='claudecode'; dwightRunOn(engine);
+    document.getElementById('ccst').textContent = state==='ready' ? (sentence || 'Signed in') : (sentence || 'Not checked yet');
+    document.getElementById('ccdot').classList.toggle('ok', state==='ready');
+    var si=document.getElementById('ccsignin'); var hide = state==='ready' || state==='missing'; si.hidden = hide; si.style.display = hide ? 'none' : ''; }
+  // Brief GS: the Codex row and its model pick. The host sends the state, its sentence and Codex's own model list; the page places them as text.
+  function dwightCodex(engine, state, sentence, models, chosen){ var f=document.getElementById('cxfield'); if(!f) return; var on = engine==='codex'; f.hidden = !on;
+    document.getElementById('cxst').textContent = state==='ready' ? (sentence || 'Signed in') : (sentence || 'Not checked yet');
+    document.getElementById('cxdot').classList.toggle('ok', state==='ready');
+    var si=document.getElementById('cxsignin'); var hide = state==='ready' || state==='missing'; si.hidden = hide; si.style.display = hide ? 'none' : '';
+    if(typeof models==='string'){ try{ models=JSON.parse(models); }catch(e){ models=null; } }
+    var mf=document.getElementById('cxmodelfield'); if(!mf) return;
+    if(models===undefined || models===null){ mf.hidden = !on || mf.dataset.filled!=='1'; return; }
+    var opts=[{ value:'', name:"Codex's default" }].concat(models.map(function(m){ return { value:m.id, name:m.name }; }));
+    ddMake(document.getElementById('cxmodel'),{ label:'Codex model', value:chosen||'', options:opts, onPick:function(v){ dwightSend('cxmodel:'+v); } });
+    mf.dataset.filled = models.length ? '1' : ''; mf.hidden = !on || !models.length; }
   function setArrangement(a){ dwightSend('arrangement:'+a); }
+  function setInputsColumn(v){ dwightSend('inputscol:'+v); }
   function setBuildStyle(v){ dwightSend('buildstyle:'+v); }
   function setApproval(v){ dwightSend('approval:'+v); }
   function setSteps(v){ dwightSend('steps:'+v); }
   function setAskOver(v){ dwightSend('askover:'+v); }
-  function markSwitch(id,sentence,on){ document.getElementById(id).setAttribute('aria-checked',on?'true':'false'); document.getElementById(sentence).hidden=!on; }
+  // Tharun, 18 Dec: a switch's sentence sits behind its info icon like every other explanation, on or off; the switch only shows its state.
+  function markSwitch(id,sentence,on){ document.getElementById(id).setAttribute('aria-checked',on?'true':'false'); }
+  function dwightMemoryOn(on){ document.getElementById('memfield').hidden=!on; document.getElementById('memoff').hidden=on; }
+  function setProjects(v){ markSwitch('projects','hint-projects',v==='on'); dwightMemoryOn(v==='on'); dwightSend('projects:'+v); }
+  function memAct(icon,name,go){ var b=document.createElement('button'); b.type='button'; b.className='iconbtn sm'; b.title=name; b.setAttribute('aria-label',name);
+    b.innerHTML='<svg class="ic" aria-hidden="true"><use href="#ic-'+icon+'"/></svg>'; b.onclick=go; return b; }
+  function dwightMemory(list){ if(typeof list==='string'){ try{ list=JSON.parse(list); }catch(e){ list=[]; } } var box=document.getElementById('memlist'); if(!box) return; box.textContent='';
+    // Tharun, 21 Dec: your own files first, then every project under one Project memory heading, each project set in below it.
+    list=list||[]; var isProj=function(m){ return m.key.indexOf('project:')===0; }, projs=list.filter(isProj), group=null;
+    list=list.filter(function(m){ return !isProj(m); }).concat(projs);
+    var gh=document.createElement('div'); gh.className='memgroup'; gh.setAttribute('role','heading'); gh.setAttribute('aria-level','3'); gh.textContent='Project memory';
+    group=document.createElement('div'); group.className='memprojects'; group.id='memprojects';
+    if(!projs.length){ var np=document.createElement('div'); np.className='hint'; np.textContent='No projects yet.'; group.appendChild(np); }
+    list.forEach(function(m){ var card=document.createElement('div'); card.className='memcard'; card.setAttribute('data-key',m.key);
+      var row=document.createElement('div'); row.className='memrow';
+      var t=document.createElement('div'); t.className='memtext';
+      var a=document.createElement('div'); a.className='memname'; a.textContent=m.label; t.appendChild(a);
+      var b=document.createElement('div'); b.className='hint'; b.textContent=m.sentence+' · '+m.size+(m.changed?' · '+m.changed:''); t.appendChild(b);
+      row.appendChild(t);
+      // Tharun, 18 Dec: what Dwight knows, in place. The host sends the file's lines as data (MemoryOverview.Lines); they go in as text, a few at
+      // first, and More shows the rest.
+      var more=null, lines=m.lines||[], know=document.createElement('ul'); know.className='memknow';
+      if(!lines.length){ var e=document.createElement('li'); e.className='memnone'; e.textContent='Nothing yet.'; know.appendChild(e); }
+      lines.forEach(function(l,i){ var li=document.createElement('li'); li.textContent=l; if(i>=4) li.hidden=true; know.appendChild(li); });
+      if(lines.length>4){ more=document.createElement('button'); more.type='button'; more.className='memmore'; more.textContent='Show all '+lines.length;
+        more.onclick=function(){ var open=more.getAttribute('aria-expanded')==='true'; [].forEach.call(know.children,function(li,i){ if(i>=4) li.hidden=open; }); more.setAttribute('aria-expanded',open?'false':'true'); more.textContent=open?'Show all '+lines.length:'Show fewer'; };
+        more.setAttribute('aria-expanded','false'); }
+      card.appendChild(row); card.appendChild(know); if(more) card.appendChild(more);
+      // Tharun, 21 Dec: the row's actions are icon buttons, each named by its tooltip and its label for a screen reader.
+      var acts=document.createElement('div'); acts.className='memacts';
+      if(m.key.indexOf('project:')===0) acts.appendChild(memAct('folder','Name and files',function(){ dwightSend('project:open:'+m.key.substring(8)); }));
+      acts.appendChild(memAct('edit','Edit',function(){ dwightSend('memory:edit:'+m.key); }));
+      acts.appendChild(memAct('external','Open in your editor',function(){ dwightSend('memory:open:'+m.key); }));
+      var clr=memAct('trash','Clear',function(){ dwightSend('memory:clear:'+m.key); }); clr.disabled=!!m.empty; acts.appendChild(clr);
+      row.appendChild(acts);
+      (isProj(m) ? group : box).appendChild(card); });
+    box.appendChild(gh); box.appendChild(group); }
+  // Brief GP: Edit in place. The host sends the file's text as data; it goes into a plain textarea, and Save sends it back after a newline.
+  function dwightMemoryEdit(key,text){ var box=document.getElementById('memlist'); if(!box) return; var old=document.getElementById('memedit'); if(old) old.remove();
+    var ed=document.createElement('div'); ed.id='memedit'; ed.className='memedit'; ed.setAttribute('data-key',key);
+    var ta=document.createElement('textarea'); ta.id='memedit-text'; ta.rows=10; ta.value=text||''; ta.setAttribute('aria-label','Memory text'); ed.appendChild(ta);
+    var msg=document.createElement('div'); msg.className='hint'; msg.id='memedit-msg'; ed.appendChild(msg);
+    var row=document.createElement('div'); row.className='memrow';
+    var save=document.createElement('button'); save.className='btn primary'; save.textContent='Save'; save.onclick=function(){ dwightSend('memory:save:'+key+'\n'+ta.value); }; row.appendChild(save);
+    var cancel=document.createElement('button'); cancel.className='btn'; cancel.textContent='Cancel'; cancel.onclick=function(){ ed.remove(); }; row.appendChild(cancel);
+    ed.appendChild(row); box.appendChild(ed); ta.focus(); }
+  // Brief GP: the project page, under the memory list: the name (rename in place) and the files, each with Remove from project.
+  function dwightProjectPage(json){ var d; try{ d=JSON.parse(json); }catch(e){ return; } var box=document.getElementById('memlist'); if(!box) return;
+    var old=document.getElementById('projpage'); if(old) old.remove();
+    var pg=document.createElement('div'); pg.id='projpage'; pg.className='projpage'; pg.setAttribute('data-id',d.id);
+    var nm=document.createElement('input'); nm.type='text'; nm.id='projpage-name'; nm.maxLength=80; nm.value=d.name; nm.setAttribute('value',d.name); nm.setAttribute('aria-label','Project name');
+    var rn=document.createElement('button'); rn.className='btn'; rn.id='projpage-rename'; rn.textContent='Rename'; rn.onclick=function(){ dwightSend('project:rename:'+d.id+'\n'+nm.value); };
+    var top=document.createElement('div'); top.className='memrow'; top.appendChild(nm); top.appendChild(rn); pg.appendChild(top);
+    var msg=document.createElement('div'); msg.className='hint'; msg.id='projpage-msg'; msg.textContent=d.note||''; pg.appendChild(msg);
+    // Phase 15 follow-up: this project's memory, on or off.
+    if(typeof d.memoryOn==='boolean'){ var sr=document.createElement('div'); sr.className='swrow'; var lb=document.createElement('label'); lb.textContent='Project memory'; sr.appendChild(lb);
+      var sw=document.createElement('button'); sw.className='sw'; sw.id='projpage-memory'; sw.setAttribute('role','switch'); sw.setAttribute('aria-label','Project memory'); sw.setAttribute('aria-checked',d.memoryOn?'true':'false'); sw.appendChild(document.createElement('i'));
+      sw.onclick=function(){ dwightSend('project:memory:'+d.id+':'+(d.memoryOn?'off':'on')); }; sr.appendChild(sw); pg.appendChild(sr);
+      var mh=document.createElement('div'); mh.className='hint'; mh.id='projpage-memory-hint'; mh.textContent=d.memoryHint||''; pg.appendChild(mh); }
+    (d.files||[]).forEach(function(f){ var row=document.createElement('div'); row.className='memrow';
+      var t=document.createElement('div'); t.className='memtext'; var a=document.createElement('div'); a.className='memname'; a.textContent=f.name; a.title=f.path; t.appendChild(a);
+      var b=document.createElement('div'); b.className='hint'; b.textContent=f.last; t.appendChild(b); row.appendChild(t);
+      var rm=document.createElement('button'); rm.className='btn'; rm.textContent='Remove'; rm.title='Remove from project'; rm.onclick=function(){ dwightSend('project:remove:'+d.id+':'+f.doc); }; row.appendChild(rm);
+      pg.appendChild(row); });
+    if(!(d.files||[]).length){ var e=document.createElement('div'); e.className='hint'; e.textContent=d.empty; pg.appendChild(e); }
+    // Brief GP part 3b: the project's chats with no file, and a new one.
+    if(d.newChat){ var ch=document.createElement('div'); ch.className='memname'; ch.textContent='Chats with no file'; pg.appendChild(ch);
+      (d.chats||[]).forEach(function(c){ var row=document.createElement('div'); row.className='memrow'; row.setAttribute('data-chat',c.id);
+        var t=document.createElement('div'); t.className='memtext'; var a=document.createElement('div'); a.textContent=c.title; t.appendChild(a); var b=document.createElement('div'); b.className='hint'; b.textContent=c.when; t.appendChild(b); row.appendChild(t);
+        var op=document.createElement('button'); op.className='btn'; op.textContent='Open'; op.onclick=function(){ dwightSend('project:chat:open:'+d.id+':'+c.id); }; row.appendChild(op); pg.appendChild(row); });
+      var nc=document.createElement('button'); nc.className='btn primary'; nc.id='projpage-newchat'; nc.textContent=d.newChat; nc.onclick=function(){ dwightSend('project:chat:new:'+d.id); }; pg.appendChild(nc); }
+    var close=document.createElement('button'); close.className='btn'; close.textContent='Done'; close.onclick=function(){ pg.remove(); }; pg.appendChild(close);
+    box.appendChild(pg); }
+  function dwightMemorySaved(key,why){ var ed=document.getElementById('memedit'); if(!ed) return; if(!why){ ed.remove(); return; } var m=document.getElementById('memedit-msg'); if(m) m.textContent=why; }
+  // The MCP page. The host sends the state as data; every word on the page is the page's own.
+  function dwightMcp(st){ if(typeof st==='string'){ try{ st=JSON.parse(st); }catch(e){ return; } } if(!st) return;
+    document.getElementById('mcpmode').setAttribute('aria-checked',st.on?'true':'false');
+    document.getElementById('mcpon').hidden=!st.on;
+    document.getElementById('mcpst').textContent = st.running ? 'Server running' : 'Server stopped';
+    document.getElementById('mcpdot').classList.toggle('ok', !!st.running);
+    // Brief GS (Tharun, 17 Dec): each row also says whether the app is on this PC, and the switch's line names the ones found.
+    var f=st.found||{}, names={ desktop:'Claude Desktop', claudecode:'Claude Code', codex:'Codex' }, here=[];
+    ['desktop','claudecode','codex'].forEach(function(k){ var e=document.getElementById('mcp-'+k+'-st'); if(f[k]) here.push(names[k]);
+      if(e) e.textContent = st[k] ? (k==='desktop' && st.desktopEntry ? 'Connected by a config entry, not the extension' : 'Connected') : (st.found ? (f[k] ? 'Found on this PC, not connected' : 'Not found on this PC') : 'Not connected'); });
+    // Tharun, 18 Dec: a connected app's button reads Disconnect and takes Dwight out of that app.
+    ['desktop','claudecode','codex'].forEach(function(k){ var b=document.getElementById('mcp-'+k+'-btn'); if(!b) return; b.textContent = st[k] ? 'Disconnect' : 'Connect'; b.dataset.on = st[k] ? '1' : ''; });
+    var fl=document.getElementById('mcpfound'); if(fl){ fl.hidden = !here.length; fl.textContent = here.length ? 'On this PC: '+here.join(', ')+'. Each can work on your canvas over MCP.' : ''; }
+    document.getElementById('mcpurl').textContent = st.url ? 'Server address: '+st.url : ''; }
+  // Tharun, 18 Dec: the host's sentence after a Connect or Disconnect, placed as text under the rows.
+  function dwightMcpSaid(t){ var e=document.getElementById('mcpsaid'); if(!e) return; e.textContent=t||''; e.hidden=!t; }
+  function dwightMcpRow(k){ var b=document.getElementById('mcp-'+k+'-btn'); dwightSend('mcp:'+(b && b.dataset.on==='1' ? 'disconnect:' : 'connect:')+k); }
+  function setMcpMode(v){ document.getElementById('mcpmode').setAttribute('aria-checked',v==='on'?'true':'false'); document.getElementById('mcpon').hidden = v!=='on'; dwightSend('mcp:mode:'+v); }
+  function setCcOwnMd(v){ markSwitch('ccownmd','hint-ccownmd',v==='on'); dwightSend('ccownmd:'+v); }
   function setFullControl(v){ markSwitch('fullcontrol','hint-fullcontrol',v==='on'); dwightSend('fullcontrol:'+v); }
   function dwightShowNotes(on){ document.getElementById('shownotes').setAttribute('aria-checked',on?'true':'false'); }
   function setShowNotes(v){ dwightShowNotes(v==='on'); dwightSend('shownotes:'+v); }
@@ -327,5 +575,23 @@
     setUsagePeriod(UPERIOD); }
   // What needs no plugin: the first group, and the period's control, which holds its place before the totals arrive.
   choice('usage-period','Period',String(UPERIOD),setUsagePeriod);
+  // Tharun, 17 Dec: the explaining sentences sit behind a small info icon beside their heading, so a page reads as its controls.
+  // A field's own hint (not one the plugin fills, which has an id, and not a switch's sentence) folds away; the icon opens it.
+  function infoFold(h,at,i){
+    var b=document.createElement('button'); b.type='button'; b.className='infobtn'; b.title='What this does'; b.setAttribute('aria-label','What this does');
+    b.setAttribute('aria-expanded','false'); if(!h.id) h.id='info-'+i; b.setAttribute('aria-controls',h.id);
+    b.innerHTML='<svg class="ic sm" aria-hidden="true"><use href="#ic-about"/></svg>';
+    b.onclick=function(e){ e.preventDefault(); e.stopPropagation(); var open=h.hidden; h.hidden=!open; b.setAttribute('aria-expanded',open?'true':'false'); };
+    at.appendChild(b); h.hidden=true; }
+  (function(){ var n=0;
+    // A field's hint folds under its label's icon; the label must come before it.
+    document.querySelectorAll('.field > .hint:not([id]):not(.swsent), .field > .hint.swsent').forEach(function(h){
+      var lab=h.parentNode.querySelector(':scope > label, :scope > .swrow > label');
+      if(lab && (lab.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING)) infoFold(h,lab,n++); });
+    // A page's own sentence folds under the page title, or under the buttons it explains.
+    document.querySelectorAll('.pane > .hint:not([id]), #hint-chatdefaults').forEach(function(h){
+      var prev=h.previousElementSibling; if(!prev) return;
+      if(prev.querySelector && prev.querySelector('.btn') && !prev.hidden) infoFold(h,prev,n++);
+      else { var t=h.parentNode.querySelector(':scope > .navtitle'); if(t) infoFold(h,t,n++); } }); })();
   dwightSettingsGo('Connection');
 </script></body></html>

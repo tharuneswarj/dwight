@@ -49,6 +49,12 @@ namespace Dwight.Agent
   /// </summary>
   internal sealed class ScriptedProvider : ILlmProvider
   {
+    // The interface's defaults, stated here because net48 (Rhino 7) has no default interface members.
+    public bool SendsForcedTool => false;
+    public bool ThinksWhileForced => false;
+    public bool StructuredArrivesAsText => false;
+    public bool KeepsHistoryAppendOnly => false;
+
     private readonly List<ScriptedStep> _script;
     private readonly List<ScriptedCall> _calls = new List<ScriptedCall>();
     private readonly object _lock = new object();

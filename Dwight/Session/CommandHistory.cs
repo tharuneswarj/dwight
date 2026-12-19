@@ -267,7 +267,8 @@ namespace Dwight.Session
     /// <summary>Write the current list back, preserving the on-disk record's other sections.</summary>
     private static void Persist(GH_Document doc, string key, List<DwightCommand> list)
     {
-      if (!SessionStore.Enabled || key == NoDocumentKey) return;   // DISK gate: the ONLY caller of Save
+      if (key == NoDocumentKey) { PersistProjectChats(); return; }   // Brief GP part 3b: only project chats leave the no-document bucket, each to its project's record
+      if (!SessionStore.Enabled) return;   // DISK gate: the ONLY caller of Save (and PersistProjectChats, for project records)
 
       var rec = GetOrCreateRecord(key);
       rec.DocumentId = doc?.DocumentID.ToString();
@@ -391,6 +392,102 @@ namespace Dwight.Session
 
     /// <summary>This conversation's own posture, or null to use the Settings one.</summary>
     public static string ThreadPosture(GH_Document doc, string threadId) => FindThread(doc, threadId)?.Posture;
+
+    /// <summary>Brief GP: the chat's own project choice. Null: none made. "": No project. Else a project id.</summary>
+    public static string ThreadProjectId(GH_Document doc, string threadId) => FindThread(doc, threadId)?.ProjectId;
+
+    public static void SetThreadProjectId(GH_Document doc, string threadId, string projectId)
+    {
+      if (string.IsNullOrEmpty(threadId)) return;
+      var t = EnsureThread(doc, threadId);
+      if (t == null) return;
+      t.ProjectId = projectId;
+      SaveThreads(doc);
+    }
+
+    /// <summary>Brief GP: a chat without memory.</summary>
+    public static bool ThreadIncognito(GH_Document doc, string threadId) => FindThread(doc, threadId)?.Incognito == true;
+
+    public static void SetThreadIncognito(GH_Document doc, string threadId)
+    {
+      if (string.IsNullOrEmpty(threadId)) return;
+      var t = EnsureThread(doc, threadId);
+      if (t == null) return;
+      t.Incognito = true;
+      SaveThreads(doc);
+    }
+
+    // ---- Brief GP part 3b: project chats with no file ----------------------------------------------------------------
+    //
+    // A project chat has no document, so it lives in the no-document bucket in memory (#303: memory is never gated) and is written to
+    // its project's own record, project-{id}.json, beside the files' records. Opening a project's chats reads that record back into the
+    // bucket once per session.
+
+    public const string ProjectKeyPrefix = "project-";
+    private static readonly HashSet<string> _projectChatsLoaded = new HashSet<string>();
+
+    public static bool ThreadProjectChat(GH_Document doc, string threadId) => FindThread(doc, threadId)?.ProjectChat == true;
+
+    /// <summary>Make a new thread (already started with no document) a chat of this project.</summary>
+    public static void MarkProjectChat(string threadId, string projectId)
+    {
+      if (string.IsNullOrEmpty(threadId) || !Dwight.Memory.MemoryPaths.IsPlainId(projectId)) return;
+      var t = EnsureThread(null, threadId);
+      t.ProjectChat = true;
+      t.ProjectId = projectId;
+      SaveThreads(null);
+    }
+
+    /// <summary>A project's chats with no file, newest first: (thread id, title, last message time).</summary>
+    public static List<(string Id, string Title, string Utc)> ProjectChats(string projectId)
+    {
+      LoadProjectChats(projectId);
+      var key = NoDocumentKey;
+      ListFor(null, key);
+      if (!_record.TryGetValue(key, out var rec) || rec?.Threads == null) return new List<(string, string, string)>();
+      return rec.Threads
+        .Where(t => t != null && t.ProjectChat == true && t.ProjectId == projectId && t.Messages != null && t.Messages.Any(m => m.Who == "me"))
+        .Select(t => (t.Id, ThreadTitle(null, t.Id) ?? "Project chat", t.Messages.LastOrDefault()?.Utc ?? ""))
+        .OrderByDescending(x => x.Item3, StringComparer.Ordinal)
+        .ToList();
+    }
+
+    /// <summary>Read a project's chats from its record into the no-document bucket, once a session. A thread already in memory wins.</summary>
+    public static void LoadProjectChats(string projectId)
+    {
+      if (!Dwight.Memory.MemoryPaths.IsPlainId(projectId)) return;
+      lock (_projectChatsLoaded) { if (!_projectChatsLoaded.Add(projectId)) return; }
+      try
+      {
+        var stored = SessionStore.Load(ProjectKeyPrefix + projectId);
+        if (stored?.Threads == null) return;
+        ListFor(null, NoDocumentKey);
+        var rec = GetOrCreateRecord(NoDocumentKey);
+        rec.Threads = rec.Threads ?? new List<StoredThread>();
+        foreach (var t in stored.Threads)
+          if (t != null && t.ProjectChat == true && t.ProjectId == projectId && !rec.Threads.Any(x => x != null && x.Id == t.Id)) rec.Threads.Add(t);
+      }
+      catch { }
+    }
+
+    /// <summary>Write each project's chats to its own record. Called where the no-document bucket would otherwise stop at memory.</summary>
+    private static void PersistProjectChats()
+    {
+      try
+      {
+        if (!SessionStore.Enabled || !_record.TryGetValue(NoDocumentKey, out var rec) || rec?.Threads == null) return;
+        foreach (var g in rec.Threads.Where(t => t != null && t.ProjectChat == true && Dwight.Memory.MemoryPaths.IsPlainId(t.ProjectId)).GroupBy(t => t.ProjectId))
+        {
+          LoadProjectChats(g.Key);   // never overwrite chats on disk this session has not read
+          SessionStore.Save(ProjectKeyPrefix + g.Key, new SessionRecord { Threads = g.ToList(), UpdatedUtc = DateTime.UtcNow.ToString("o") });
+        }
+      }
+      catch { }
+    }
+
+    /// <summary>Brief GP: whether the chat has had a turn (any message from the person).</summary>
+    public static bool ThreadHasTurns(GH_Document doc, string threadId) =>
+      FindThread(doc, threadId)?.Messages?.Any(m => m.Who == "me") == true;
 
     /// <summary>Set the pin and the posture together (a pin clears the posture override; choosing a posture clears the pin) and persist.</summary>
     public static void SetThreadModel(GH_Document doc, string threadId, string modelId, string posture)

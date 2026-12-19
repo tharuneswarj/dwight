@@ -24,6 +24,7 @@ namespace Dwight.Session
     public static void RecordVerb(GH_Document doc, string verb, DateTime when, StoredSpend spend, string runId = null)
     {
       if (spend == null) return;
+      if (SpendLedgerCore.OnUsersPlan(spend)) return;   // Brief FY: a run on the user's Claude plan is not a paid call (ADR-110 point 5)
       Append(SpendLedgerCore.ForVerb(spend, when, DocId(doc), DocName(doc), DwightVerbs.Canonical(verb), spend.Provider, runId));
     }
 
@@ -38,6 +39,7 @@ namespace Dwight.Session
     public static void RecordLabelled(GH_Document doc, string verb, StoredSpend spend, string label)
     {
       if (!SpendLedgerCore.HasUsage(spend)) return;
+      if (SpendLedgerCore.OnUsersPlan(spend)) return;   // Brief FY
       Append(SpendLedgerCore.ForVerb(spend, DateTime.UtcNow, DocId(doc), DocName(doc), DwightVerbs.Canonical(verb), spend.Provider, null, label));
     }
 

@@ -247,11 +247,25 @@ namespace Dwight.Agent
         // run without holding - so turn-scoping is a property of the call rather than a clear() that a
         // future edit could forget. A different turn is handed an empty ledger, and an empty ledger
         // REFUSES a rebuild.
-        Ui(() => AgentTools.InvokeAsync(call.ToolName, call.ToolInputJson, req.Scope, json =>
+        Action<string> reported = json =>
         {
           answer = json;
           try { done.Set(); } catch { }
-        }, req));
+        };
+        // v1.1 step 1: a direct turn's gh_ tools go to the same applier the MCP server uses, with this turn's id space, so the
+        // chat and an outside agent change the canvas by one code path. IsGranted above already held them to the direct turn.
+        if (Dwight.Direct.RhDirect.Handles(call.ToolName))
+          Ui(() => Dwight.Direct.RhDirect.Invoke(call.ToolName, call.ToolInputJson, reported));
+        else if (Dwight.Direct.DirectToolCatalog.Knows(call.ToolName))
+          Ui(() =>
+          {
+            var directDoc = req.Scope?.Document(out _);
+            if (directDoc == null) { reported(Refusal(ToolErrors.NoDocument, "No Grasshopper document is open.")); return; }
+            if (Dwight.Direct.FoldedTools.TryInvoke(call.ToolName, call.ToolInputJson, req.Scope, reported)) return;
+            Dwight.Direct.GhDirect.Invoke(call.ToolName, call.ToolInputJson, directDoc, req.Scope.Ids, reported);
+          });
+        else
+          Ui(() => AgentTools.InvokeAsync(call.ToolName, call.ToolInputJson, req.Scope, reported, req));
 
         if (!done.Wait(wait, req.Cancel))
           return Refusal(ToolErrors.PreconditionRefused,

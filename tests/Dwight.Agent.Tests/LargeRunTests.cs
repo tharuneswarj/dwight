@@ -110,7 +110,7 @@ namespace Dwight.Agent.Tests
     /// that tokenizes far better than the gate's. A stated default cannot be right for both, and it is the ledger that lands it within a quarter. Until
     /// then it errs high and says so before the money goes.</summary>
     [Fact]
-    public void The_BESS_row_lands_within_a_quarter_once_the_ledger_has_measured_such_reads_and_errs_high_until_it_has()
+    public void The_large_definition_row_lands_within_a_quarter_once_the_ledger_has_measured_such_reads_and_errs_high_until_it_has()
     {
       const double ledger = 102.51;
       var sonnet = Model("claude-sonnet-5");

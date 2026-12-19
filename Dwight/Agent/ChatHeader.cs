@@ -120,10 +120,28 @@ namespace Dwight.Agent
         postureModels?.TryGetValue(p.Id, out model);
         return new HeaderChoice { Id = PosturePrefix + p.Id, Label = p.Label, Group = "posture", Title = PostureTitle(model, balanced, settingsPinned) };
       }).ToList();
-      foreach (var m in providerModels ?? new ModelInfo[0])
-        if (m != null && m.Agentic)
-          list.Add(new HeaderChoice { Id = m.Id, Label = NameOf(m), Group = "model", Title = RowTitle(m, balanced) });
+      foreach (var m in Newest((providerModels ?? new ModelInfo[0]).Where(x => x != null && x.Agentic)))
+        list.Add(new HeaderChoice { Id = m.Id, Label = NameOf(m), Group = "model", Title = RowTitle(m, balanced) });
       return list;
+    }
+
+    /// <summary>Tharun, 18 Dec: the models newest first. The version is the first number in the name ("Claude Opus 5.5" is 5.5); the higher
+    /// tier leads within a version; a name with no number keeps its catalogue place after the numbered ones.</summary>
+    internal static IEnumerable<ModelInfo> Newest(IEnumerable<ModelInfo> models)
+    {
+      var rows = models.Select((m, i) => new { m, i, v = VersionOf(m.DisplayName ?? m.Id), t = TierRank(m.Tier) }).ToList();
+      return rows.OrderBy(r => r.v.HasValue ? 0 : 1).ThenByDescending(r => r.v ?? 0).ThenByDescending(r => r.t).ThenBy(r => r.i).Select(r => r.m);
+    }
+
+    internal static double? VersionOf(string name)
+    {
+      var m = System.Text.RegularExpressions.Regex.Match(name ?? "", @"(?<![\w.])(\d+(?:\.\d+)?)");
+      return m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : (double?)null;
+    }
+
+    private static int TierRank(string tier)
+    {
+      switch (tier) { case "Top": return 3; case "Strong": return 2; case "Mid": return 1; default: return 0; }
     }
 
     /// <summary>Is this id one the picker would offer for the provider? The host checks it before it writes anything.</summary>
@@ -327,7 +345,8 @@ namespace Dwight.Agent
 
     // ---- the document the shell draws -----------------------------------------------------------------------------
 
-    public static string Json(ChatHeaderInput i)
+    /// <param name="project">Brief GP: the project chip's document (<c>ProjectChip.Json</c>), or null while Projects (preview) is off.</param>
+    public static string Json(ChatHeaderInput i, JsonObject project = null)
     {
       var choices = new JsonArray();
       foreach (var c in ModelChoices(i.ProviderModels, i.Balanced, i.PostureModels, i.SettingsPinned))
@@ -349,6 +368,7 @@ namespace Dwight.Agent
         ["approval"] = new JsonObject { ["text"] = ApprovalChip(mode), ["title"] = ApprovalTip(mode), ["mode"] = mode, ["choices"] = modes },
         ["full"] = new JsonObject { ["on"] = i.FullControl, ["text"] = FullControlChip(i.FullControl), ["tip"] = FullControlTip(i.FullControl), ["title"] = FullControl.SettingSentence },
         ["cost"] = new JsonObject { ["text"] = CostChip(i.Spend) + " \u00B7 " + StepsChip(i.StepsPerTurn), ["title"] = i.Receipt ?? "" },
+        ["project"] = project,
       }.ToJsonString();
     }
 

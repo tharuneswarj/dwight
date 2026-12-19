@@ -283,7 +283,7 @@ namespace Dwight.Agent
       new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
       {
         ["simplify"] = new[] { "logic", "csharp", "python" },
-        ["reorganise"] = new[] { "compact", "hchain", "vertical", "grid" },
+        ["reorganise"] = new[] { "flow", "compact", "hchain", "vertical", "grid" },
         ["solve"] = new[] { "solve" },
         ["scaffold"] = new[] { "scaffold" },
         ["build"] = new[] { "build" },
@@ -386,7 +386,8 @@ namespace Dwight.Agent
              : null;
 
       if (k == "reorganise")
-        return m == "compact" ? "lay it out compactly"
+        return m == "flow" ? "lay it out so every wire runs left to right"
+             : m == "compact" ? "lay it out compactly"
              : m == "hchain" ? "lay it out as one left-to-right chain"
              : m == "vertical" ? "lay it out as one top-to-bottom chain"
              : m == "grid" ? "lay it out as a grid"

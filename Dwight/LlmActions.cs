@@ -43,6 +43,7 @@ namespace Dwight
     public static void SetApiKey() => ApiKeyDialog.Run();
 
     public static void OpenSettings() => DwightSettingsPanel.Open();
+    public static void OpenSettings(string group) => DwightSettingsPanel.OpenAt(group);
 
     /// <summary>Explain the selection. With no mode named, a Walk for two or more components and Detailed for one (Brief DA).</summary>
     public static void Explain(string mode = null)
@@ -62,7 +63,7 @@ namespace Dwight
       // hides it, but guard here too in case the top-bar route is used on a single selection.
       if ((mode == ExplainModes.Walk || mode == ExplainModes.Learn) && guids.Count < 2) mode = ExplainModes.Detailed;
       var ctx = DwightSession.Begin("Explain", guids);
-      if (ctx == null) { DwightToast.Show("Dwight is already on a task"); return; }
+      if (ctx == null) { DwightToast.Show(DwightSession.BusyLine); return; }
       var popup = ctx.Panel;
       if ((mode == ExplainModes.Walk || mode == ExplainModes.Learn) && !(popup is WebPanel)) mode = ExplainModes.Detailed;   // the bar needs WebView2; the Eto fallback still gets an answer
       var modeLabel = ExplainModes.Label(mode);   // "learn" is set just below, once it is known to be one
@@ -214,7 +215,7 @@ namespace Dwight
     {
       var wholeCanvas = guids.Count == 0;
       var ctx = DwightSession.Begin("Diagnose", guids);
-      if (ctx == null) { DwightToast.Show("Dwight is already on a task"); return; }
+      if (ctx == null) { DwightToast.Show(DwightSession.BusyLine); return; }
       ctx.CostAnswered = costAnswered;
       ctx.Rerun = () => DiagnoseOn(guids, ctx.CostAnswered);
       var popup = ctx.Panel;
@@ -534,7 +535,7 @@ namespace Dwight
 
       var guids = scope.Guids.ToList();
       var ctx = DwightSession.Begin("Simplify", guids);
-      if (ctx == null) { DwightToast.Show("Dwight is already on a task"); return; }
+      if (ctx == null) { DwightToast.Show(DwightSession.BusyLine); return; }
       ctx.ApprovedIntent = approvedIntent;
       var popup = ctx.Panel;
       if (guids.Count == 0) { CanvasGlow.Clear(); popup.ShowState("notice", "Nothing to simplify", "Select the components you want to improve, then run Simplify.", null, null); return; }
@@ -567,7 +568,7 @@ namespace Dwight
     {
       new JsonObject { ["id"] = "logic", ["name"] = "Better logic", ["desc"] = "A cleaner, more robust equivalent - the same result, with the design levers exposed.", ["live"] = true },
       new JsonObject { ["id"] = "csharp", ["name"] = "To C# script", ["desc"] = "Collapse the selection into one C# script component. A verified-correct script when Dwight can, a labelled draft when it can't. Strongest on focused selections.", ["live"] = true, ["experimental"] = true },
-      new JsonObject { ["id"] = "python", ["name"] = "To Python script", ["desc"] = "Collapse the selection into one Python 3 script component. A verified-correct script when Dwight can, a labelled draft when it can't. Strongest on focused selections.", ["live"] = true, ["experimental"] = true },
+      new JsonObject { ["id"] = "python", ["name"] = "To Python script", ["desc"] = Dwight.Llm.RhinoHost.HasPython3 ? "Collapse the selection into one Python 3 script component. A verified-correct script when Dwight can, a labelled draft when it can't. Strongest on focused selections." : "Rhino 7 has no Python 3 script component, so this needs Rhino 8. To C# script works here.", ["live"] = Dwight.Llm.RhinoHost.HasPython3, ["experimental"] = true },
     }.ToJsonString();
 
     private static void SimplifyMode(DwightSession.Context ctx, string mode)
@@ -578,7 +579,7 @@ namespace Dwight
       ctx.Rerun = () =>
       {
         var again = DwightSession.Begin("Simplify", bound);
-        if (again == null) { DwightToast.Show("Dwight is already on a task"); return; }
+        if (again == null) { DwightToast.Show(DwightSession.BusyLine); return; }
         again.ApprovedIntent = intent;   // a re-run of an approved job is still that job
         again.CostAnswered = ctx.CostAnswered;
         SimplifyMode(again, mode);
@@ -907,7 +908,7 @@ namespace Dwight
     /// anything; the choice only decides what happens once the script has proven itself on live data.</summary>
     private static void ApplyToScript(DwightSession.Context ctx, WebPanel wp, ToScriptContext tsc, ToScriptChoice choice)
     {
-      if (DwightSession.IsBusy) { DwightToast.Show("Dwight is on a task"); return; }
+      if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
       var doc = tsc.Resolve?.Doc;
       if (doc == null || !ReferenceEquals(Instances.ActiveCanvas?.Document, doc))
       { wp.ShowState("notice", "Document changed", "Switch back to the definition you were simplifying, or run Simplify again on this one.", null, null); return; }
@@ -1071,7 +1072,7 @@ namespace Dwight
     /// redoes it). Redo-defuse belongs only on the auto-revert path, where a rejected change must not come back.</summary>
     private static void UndoToScript(WebPanel w, ToScriptApplyState st)
     {
-      if (DwightSession.IsBusy) { DwightToast.Show("Dwight is on a task"); return; }   // Brief BR: a walk under a running turn changes what its verdict measures
+      if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }   // Brief BR: a walk under a running turn changes what its verdict measures
       try
       {
         var doc = st?.Doc;
@@ -1089,7 +1090,7 @@ namespace Dwight
     /// topology-guarded by the shape hash (the Reorganise-switcher rule: never splice on a stale verification).</summary>
     private static void ReapplyToScript(WebPanel w, ToScriptApplyState st)
     {
-      if (DwightSession.IsBusy) { DwightToast.Show("Dwight is on a task"); return; }
+      if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
       var doc = st?.Doc;
       if (doc == null || !ReferenceEquals(Instances.ActiveCanvas?.Document, doc))
       { w.ShowState("notice", "Document changed", "Switch back to the definition you scripted, or run Simplify again.", null, null); return; }
@@ -1547,7 +1548,7 @@ namespace Dwight
     private static void ApplySelected(DwightSession.Context ctx, WebPanel wp, DwightGraph graph, GH_Document doc,
       HashSet<int> selectionIds, HashSet<int> outputProducers, SimplifyContext validatorCtx, List<ChangeGroup> groups, List<Advice> advice, int[] ticked)
     {
-      if (DwightSession.IsBusy) { DwightToast.Show("Dwight is on a task"); return; }
+      if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
 
       // RR8 #15 (fix B): externalize is all-or-nothing. Drop any ticked group whose externalize cannot fully
       // resolve (value + type + >=1 target port) against the live graph, with an honest skip note - never a
@@ -1588,7 +1589,7 @@ namespace Dwight
       List<ChangeGroup> groups = null, List<int> survivors = null, List<string> skips = null, string adviceJsonOverride = null, string shapeHashOverride = null)
     {
       if (rc == null) return;
-      if (DwightSession.IsBusy) { DwightToast.Show("Dwight is on a task"); return; }
+      if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
       var doc = rc.Doc;
       if (doc == null || !ReferenceEquals(Instances.ActiveCanvas?.Document, doc))
       { wp.ShowState("notice", "Document changed", "Switch back to the definition you simplified, or run Simplify again on this one.", null, null); return; }
@@ -1636,7 +1637,7 @@ namespace Dwight
               wp.OnRetry = () =>
               {
                 var again = DwightSession.Begin("Simplify", bound);
-                if (again == null) { DwightToast.Show("Dwight is already on a task"); return; }
+                if (again == null) { DwightToast.Show(DwightSession.BusyLine); return; }
                 again.SimplifyAttempt = carry;
                 BetterLogic(again, feedbackPrompt);
               };
@@ -1835,7 +1836,7 @@ namespace Dwight
     /// (that path keeps its ClearRedo in <see cref="SimplifyApply"/>), never for a user's own undo.</summary>
     private static void UndoApplied(WebPanel w, SimplifyApplyState st)
     {
-      if (DwightSession.IsBusy) { DwightToast.Show("Dwight is on a task"); return; }   // Brief BR: a walk under a running turn changes what its verdict measures
+      if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }   // Brief BR: a walk under a running turn changes what its verdict measures
       try
       {
         var doc = st?.Doc;
@@ -2030,7 +2031,7 @@ namespace Dwight
       var guids = scope.Guids.ToList();
       var actionName = bestPractice ? "Reorganise (best-practice)" : "Reorganise";
       var ctx = DwightSession.Begin(actionName, guids);
-      if (ctx == null) { DwightToast.Show("Dwight is already on a task"); return; }
+      if (ctx == null) { DwightToast.Show(DwightSession.BusyLine); return; }
       // WP-5: a Retry resumes with the answers already given (the whole-canvas confirm + the boundary opt-in are
       // not re-asked - the user answered them, and a failed model call does not un-answer them).
       ctx.CostAnswered = costAnswered;
@@ -2074,6 +2075,8 @@ namespace Dwight
       DwightGraph graph; HashSet<int> ids; SegInput segInput;
       System.Collections.Generic.List<Dwight.Layout.LayoutNode> lnodes = null;
       System.Collections.Generic.List<Dwight.Layout.LayoutEdge> ledges = null;
+      System.Collections.Generic.List<Dwight.Layout.FlowNode> fnodes = null;   // rework Part B: ports, inputs, the author's positions
+      System.Collections.Generic.List<Dwight.Layout.FlowEdge> fedges = null;
       try
       {
         graph = DwightGraph.Build(doc, guids);
@@ -2091,6 +2094,7 @@ namespace Dwight
         graph.MaterializeTreeSignatures();
         segInput = GhSegment.BuildInput(graph, doc, ids);              // cheap projection (UI thread)
         if (!bestPractice) (lnodes, ledges) = GhLayout.BuildInput(graph, doc, ids);   // live bounds (UI thread)
+        if (!bestPractice) (fnodes, fedges) = GhLayout.BuildFlowInput(graph, doc, ids);   // live params (UI thread)
       }
       catch (Exception ex)
       {
@@ -2099,7 +2103,7 @@ namespace Dwight
         return;
       }
 
-      var hasKey = LlmProviders.HasKey(DwightSettings.Current.EffectiveProvider);
+      var hasKey = EngineReady();   // Brief FY: the key, or Claude Code in its mode
       var model = hasKey ? DwightSettings.Current.ResolveModel(DwightTask.Label, TaskScope.Any, structured: true).Model : null;
       popup.SetThinking(hasKey ? "Reading, naming and arranging…" : "Reading and arranging…", true);
       if (model != null) popup.SetRunMeta(RunMeta(model));
@@ -2169,7 +2173,7 @@ namespace Dwight
           else { labels = GenericLabels(macro); hints = new List<(string, IReadOnlyList<int>)>(); cost = "deterministic · no key"; }
 
           Dwight.Layout.ClusterLayout.Result layout = null;
-          if (!bestPractice) layout = ClusterLayout.Layout(lnodes, ledges, macro, hints, new LayoutOptions { Arrangement = arrangement });
+          if (!bestPractice) layout = ArrangeLayout(arrangement, lnodes, ledges, fnodes, fedges, macro, hints);
           sw.Stop();
           SessionTranscript.Record("Reorganise", "(applied)", "", "");
 
@@ -2188,9 +2192,17 @@ namespace Dwight
             }
             // WP-1: cache the clustering (guid-keyed, not id - the WP-A trap) + a topology hash, so the in-panel
             // switcher can re-run the layout in another arrangement without re-segmenting or re-calling the LLM.
-            // Best-practice inserts params, so it gets no switcher (null).
+            // Tidy I/O (best-practice) inserts params, so its state is completed after the apply (below).
             ReorganiseState arrangeState = null;
-            if (!bestPractice)
+            CanvasWriter.TidyIoResult tidy = null;
+            if (bestPractice)
+            {
+              // Tidy I/O adds params, so its switcher state (every object's group, which params are inputs and which
+              // outputs, the topology) can only be read once the apply has run; it is filled in below on success.
+              tidy = new CanvasWriter.TidyIoResult();
+              arrangeState = new ReorganiseState { Doc = doc, Labels = labels, Hints = hints, Mode = arrangement, TidyIo = true };
+            }
+            else
             {
               var guidToCluster = BuildGuidToCluster(graph, macro);
               arrangeState = new ReorganiseState
@@ -2206,7 +2218,18 @@ namespace Dwight
             popup.SetStage(2);   // RR15 #32b: Applying
             ApplyReorganiseAndRender(ctx, gen, popup, subtitle, cost, spend, arrangeState, done =>
             {
-              if (bestPractice) CanvasWriter.ApplyBestPractice(doc, graph, macro, labels, hints, arrangement, RhinoApp.WriteLine, done);   // RR16 #33: honour the Settings arrangement
+              if (bestPractice) CanvasWriter.ApplyBestPractice(doc, graph, macro, labels, hints, arrangement, RhinoApp.WriteLine, outcome =>
+              {
+                if (outcome != null && outcome.Status == ApplyStatus.Success)
+                {
+                  arrangeState.GuidToCluster = tidy.GuidToCluster;
+                  arrangeState.TidyInputs = tidy.Inputs;
+                  arrangeState.TidyOutputs = tidy.Outputs;
+                  foreach (var kv in tidy.Centres) arrangeState.TargetCentres[kv.Key] = kv.Value;
+                  try { arrangeState.ShapeHash = ReorganiseShapeHash(DwightGraph.Build(doc, EmptyGuids), tidy.GuidToCluster); } catch { }
+                }
+                done(outcome);
+              }, tidy);   // RR16 #33: honour the Settings arrangement
               else CanvasWriter.ApplyClusteredReorganise(doc, graph, layout, macro, labels, RhinoApp.WriteLine, done, arrangeState?.TargetCentres);
             });
           });
@@ -2237,7 +2260,7 @@ namespace Dwight
             var summary = outcome.Summary;
             // WP-1: the success render also arms the in-panel arrangement switcher (Reorganise only), and is
             // re-run on dock reopen, so the switcher's callback always belongs to the live panel (the chain-
-            // picker pattern). Best-practice passes arrange == null and shows no switcher.
+            // picker pattern). Tidy I/O arms it too, once its apply has filled the state in.
             var firstRender = true;
             Action<IResultPanel> live = p =>
             {
@@ -2305,6 +2328,10 @@ namespace Dwight
       public List<(string, IReadOnlyList<int>)> Hints;
       public string ShapeHash;
       public ArrangementMode Mode;
+      // Tidy I/O: the boundary params it added, so a re-arrange keeps inputs at each group's left and outputs at its right.
+      public bool TidyIo;
+      public HashSet<Guid> TidyInputs = new HashSet<Guid>();
+      public HashSet<Guid> TidyOutputs = new HashSet<Guid>();
       // WP-1 RR1: the final canvas centre each component was moved to (guid-keyed), refreshed on every apply -
       // a dock reopen compares these against live pivots to tell whether the arrangement is still in place.
       public Dictionary<Guid, Dwight.Layout.PointD> TargetCentres = new Dictionary<Guid, Dwight.Layout.PointD>();
@@ -2341,7 +2368,7 @@ namespace Dwight
     private static void ArrangeReorganise(WebPanel wp, ReorganiseState st, string modeStr)
     {
       if (st == null) return;
-      if (DwightSession.IsBusy) { DwightToast.Show("Dwight is on a task"); return; }
+      if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
       var mode = ParseArrangement(modeStr);
       try
       {
@@ -2361,7 +2388,8 @@ namespace Dwight
 
         var ids = new HashSet<int>(macro.Keys);
         var (lnodes, ledges) = GhLayout.BuildInput(graph, doc, ids);
-        var layout = ClusterLayout.Layout(lnodes, ledges, macro, st.Hints, new LayoutOptions { Arrangement = mode });
+        var (fnodes, fedges) = GhLayout.BuildFlowInput(graph, doc, ids);
+        var layout = ArrangeLayout(mode, lnodes, ledges, fnodes, fedges, macro, st.Hints, st.TidyIo ? st : null);
 
         var gen = DwightSession.Activate(wp, DwightConfig.CloudTimeoutMs);   // brief; keeps the one-op busy gate honest
         // WP-1 RR2: if the Dwight groups are still present -> MOVES-ONLY (never re-create - the flip bug). If a
@@ -2427,10 +2455,38 @@ namespace Dwight
     private static readonly List<Guid> EmptyGuids = new List<Guid>();
 
     /// <summary>Parse the arrangement setting / switcher token to the layout mode (default Compact).</summary>
+    /// <summary>One layout for a Reorganise in the given arrangement. Flow (rework Part B) is the one global
+    /// layout and uses the canvas's ports, inputs and the author's positions; the other modes are the two-level
+    /// cluster layout. Pure and headless once the inputs are built, so it runs off the UI thread.</summary>
+    private static ClusterLayout.Result ArrangeLayout(
+      ArrangementMode mode,
+      System.Collections.Generic.List<Dwight.Layout.LayoutNode> lnodes, System.Collections.Generic.List<Dwight.Layout.LayoutEdge> ledges,
+      System.Collections.Generic.List<Dwight.Layout.FlowNode> fnodes, System.Collections.Generic.List<Dwight.Layout.FlowEdge> fedges,
+      IReadOnlyDictionary<int, int> macro, IReadOnlyList<(string, IReadOnlyList<int>)> hints, ReorganiseState tidyIo = null)
+    {
+      var options = new LayoutOptions { Arrangement = mode, InputsColumn = DwightSettings.Current.ReorganiseInputsColumn };
+      if (mode == ArrangementMode.Flow && fnodes != null)
+      {
+        if (tidyIo != null)
+        {
+          // Tidy I/O's params keep their place: inputs in each group's first column, outputs in its last
+          options.StagedGroups = true;
+          fnodes = fnodes.Select(n => tidyIo.TidyInputs.Contains(n.Key) ? n.WithRole(FlowNode.RoleIn)
+            : tidyIo.TidyOutputs.Contains(n.Key) ? n.WithRole(FlowNode.RoleOut) : n).ToList();
+        }
+        return FlowLayout.Layout(fnodes, fedges, macro, options, options.InputsColumn);
+      }
+      var result = ClusterLayout.Layout(lnodes, ledges, macro, hints, options);
+      if (tidyIo != null)   // the other arrangements: inputs snapped to each group's left edge, outputs to its right
+        CanvasWriter.SnapTidyParams(result, macro, lnodes, tidyIo.TidyInputs, tidyIo.TidyOutputs);
+      return result;
+    }
+
     private static ArrangementMode ParseArrangement(string s)
     {
       switch ((s ?? "").Trim().ToLowerInvariant())
       {
+        case "flow": return ArrangementMode.Flow;
         case "grid": return ArrangementMode.Grid;
         case "vertical": case "vchain": return ArrangementMode.Vertical;
         case "hchain": case "chain": case "horizontal": case "horizontalchain": return ArrangementMode.HorizontalChain;
@@ -2439,11 +2495,11 @@ namespace Dwight
     }
 
     private static string ModeToken(ArrangementMode m) =>
-      m == ArrangementMode.Grid ? "grid" : m == ArrangementMode.Vertical ? "vertical"
+      m == ArrangementMode.Flow ? "flow" : m == ArrangementMode.Grid ? "grid" : m == ArrangementMode.Vertical ? "vertical"
       : m == ArrangementMode.HorizontalChain ? "hchain" : "compact";
 
     private static string ArrangementLabel(ArrangementMode m) =>
-      m == ArrangementMode.Grid ? "Grid" : m == ArrangementMode.Vertical ? "Vertical"
+      m == ArrangementMode.Flow ? "Flow" : m == ArrangementMode.Grid ? "Grid" : m == ArrangementMode.Vertical ? "Vertical"
       : m == ArrangementMode.HorizontalChain ? "Horizontal chain" : "Compact";
 
     /// <summary>The clustering keyed by the stable InstanceGuid (survives the id reassignment a re-layout causes).</summary>
@@ -2471,7 +2527,7 @@ namespace Dwight
       }
       tokens.Sort(StringComparer.Ordinal);
       using (var sha = System.Security.Cryptography.SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("|", tokens))));
+        return Hex.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("|", tokens))));
     }
 
     /// <summary>The graceful ceiling message for an over-large Reorganise (WP-1.6), in the Explain/Diagnose style.</summary>
@@ -2592,6 +2648,7 @@ namespace Dwight
       var model = ctx.SentModel;
       ctx.SentModel = null;
       if (model == null || SpendLedgerCore.HasUsage(ctx.Spend)) return;
+      if (Dwight.Codex.LocalEngine.On) return;   // Brief FY: nothing was billed to estimate (ADR-110 point 5)
       ctx.Spend = StoppedEstimate.Of(model, ctx.SentChars, DateTime.UtcNow - ctx.SentAtUtc, SpendLedger.ReadSample());
     }
 
@@ -2645,6 +2702,7 @@ namespace Dwight
     {
       var threshold = DwightSettings.Current.AskBeforeRunOverCents;
       if (threshold <= 0) return null;
+      if (Dwight.Codex.LocalEngine.On) return null;   // Brief FY: a read on the user's Claude plan has no price to ask about
       return LargeRun.Ask(components, chars, model, threshold, verb, SpendLedger.ReadSample(), SpendLedger.DocId(doc ?? Instances.ActiveCanvas?.Document), DateTime.UtcNow);
     }
 
@@ -2658,7 +2716,7 @@ namespace Dwight
       {
         if (DwightSession.IsBusy)
         {
-          DwightToast.Show("Dwight is already on a task");
+          DwightToast.Show(DwightSession.BusyLine);
           AskLarge(popup, title, sentence, go, cancelled);
           return;
         }
@@ -2675,7 +2733,9 @@ namespace Dwight
 
     /// <summary>"Provider · Model" shown in the loader while a task runs, so the user always knows which
     /// brain is working (Tharun).</summary>
-    private static string RunMeta(ModelInfo model) => $"{DwightConfig.ProviderLabel(model.Provider)} · {model.DisplayName}";
+    private static string RunMeta(ModelInfo model) => Dwight.Codex.LocalEngine.On
+      ? Dwight.Codex.LocalEngine.RunMeta(model)
+      : $"{DwightConfig.ProviderLabel(model.Provider)} · {model.DisplayName}";
 
     private static void Accumulate(LlmUsage total, LlmUsage one)
     {
@@ -2713,7 +2773,8 @@ namespace Dwight
         Searches = u.WebSearchRequests,
         Chars = chars,
       };
-      if (model.IsLocal) sp.CostText = "local · free";
+      if (Dwight.Codex.LocalEngine.On) sp.CostText = Dwight.Codex.LocalEngine.CostText;   // Brief FY: no price, no cents (ADR-110 point 5)
+      else if (model.IsLocal) sp.CostText = "local · free";
       else if (model.IsSubscription) sp.CostText = SpendMath.OllamaCloudCostText;
       else
       {
@@ -2728,7 +2789,8 @@ namespace Dwight
     internal static string CostLine(ModelInfo model, LlmUsage u, TimeSpan elapsed)
     {
       string costText;
-      if (model.IsLocal) costText = "local · free";
+      if (Dwight.Codex.LocalEngine.On) costText = Dwight.Codex.LocalEngine.CostText;   // Brief FY
+      else if (model.IsLocal) costText = "local · free";
       else if (model.IsSubscription) costText = SpendMath.OllamaCloudCostText;
       else
       {
@@ -2737,7 +2799,9 @@ namespace Dwight
       }
       // Brief V: say how many searches ran, so a number that includes them is explained. Absent when none did.
       if (u.WebSearchRequests > 0) costText += " · " + Dwight.Agent.WebSearch.SearchesText(u.WebSearchRequests);
-      var name = model.DisplayName?.StartsWith("Claude ", StringComparison.Ordinal) == true ? model.DisplayName.Substring(7) : model.DisplayName;
+      // Rhino check of 17 Dec: on Codex the catalogue model (a Claude one) is not what ran; name the Codex model.
+      var name = Dwight.Codex.CodexMode.On ? (Dwight.Codex.CodexMode.ModelName() ?? "Codex")
+        : model.DisplayName?.StartsWith("Claude ", StringComparison.Ordinal) == true ? model.DisplayName.Substring(7) : model.DisplayName;
       return $"{name} · {elapsed.TotalSeconds:0.0}s · {costText}" + (u.CacheHit ? " · cached" : "");
     }
 
@@ -2751,12 +2815,29 @@ namespace Dwight
     /// <summary>Build the adapter for the user's chosen provider via the factory (the single chokepoint
     /// that loads the key and enforces local-only egress, ADR-066).</summary>
     private static ILlmProvider NewProvider(ModelInfo model)
-      => LlmProviders.Create(model.Provider ?? DwightSettings.Current.EffectiveProvider, model.Id);
+      => Dwight.Codex.LocalEngine.On
+        ? Dwight.Codex.LocalEngine.Provider(model)   // Brief FY: the user's own Claude Code (ADR-110)
+        : LlmProviders.Create(model.Provider ?? DwightSettings.Current.EffectiveProvider, model.Id);
+
+    /// <summary>Brief FY: can a verb run now? The API key for the chosen provider, or in Claude Code mode a Claude Code that looks ready.</summary>
+    private static bool EngineReady()
+    {
+      if (Dwight.Codex.LocalEngine.On) return Dwight.Codex.LocalEngine.LooksReady(out _);
+      return LlmProviders.HasKey(DwightSettings.Current.EffectiveProvider);
+    }
 
     /// <summary>Provider-aware key gate: shows a calm "add your key in Settings" notice and returns false
     /// when the chosen cloud provider has no key (local needs none).</summary>
     private static bool RequireKey(IResultPanel popup)
     {
+      if (Dwight.Codex.LocalEngine.On)
+      {
+        // Brief FY: in Claude Code mode the key is not asked for; Claude Code's own state is.
+        if (Dwight.Codex.LocalEngine.LooksReady(out var why)) return true;
+        CanvasGlow.Clear();
+        popup.ShowState("notice", Dwight.Codex.LocalEngine.Name + " is not ready", why, "Open Settings", "settings");
+        return false;
+      }
       var provider = DwightSettings.Current.EffectiveProvider;
       if (LlmProviders.HasKey(provider)) return true;
       CanvasGlow.Clear();
@@ -2775,7 +2856,7 @@ namespace Dwight
       var provider = NewProvider(model);
       var response = provider.Send(new LlmRequest
       {
-        System = system,
+        System = Dwight.Llm.StructuredOutput.WithVerbMemory(system),   // Brief GO/GP: Explain reads the first lines of user.md too
         Messages = new List<LlmMessage> { LlmMessage.User(user) },
         MaxTokens = DwightConfig.MaxTokens,
         CacheSystem = true,

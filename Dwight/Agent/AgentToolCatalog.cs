@@ -398,7 +398,7 @@ namespace Dwight.Agent
             ("min", Sch.Num()),
             ("max", Sch.Num()),
             ("value", Sch.Num()),
-            ("rounding", Sch.Enum(null, "float", "integer", "even", "odd")),
+            ("rounding", Sch.Enum("Number Slider only. Omit to keep the slider's current rounding.", "float", "integer", "even", "odd")),
             ("text", Sch.Str("Panel only.")))))),
           "id", "state"),
         Description = "Set what an EXISTING Number Slider holds (its domain, rounding and value) or an EXISTING " +

@@ -51,6 +51,8 @@ namespace Dwight.Agent
     public Guid RecordId { get; set; }
     /// <summary>U101: the record on top of Grasshopper's undo stack when the run was measured; empty when the stack was empty.</summary>
     public Guid TopAfter { get; set; }
+    /// <summary>run_csharp spike S5: the script pushed its own undo record, so Dwight pushed none for what it added.</summary>
+    public bool ScriptRecordedUndo { get; set; }
   }
 
   /// <summary>U101: whether the plugin's undo record for a run stands - measured from its id, never assumed.</summary>
@@ -506,6 +508,16 @@ namespace Dwight.Agent
     // ---- the report, not a verdict ----------------------------------------------------------------------------------------
 
     /// <summary>Signed count change: "+3 components", "-1 component", "0 components".</summary>
+    /// <summary>The canvas after a script run, read plainly (showreel finding, 18 Dec: "canvas: 0 components" read as an empty canvas
+    /// when it meant no change). "unchanged: 12 components, 15 wires, 2 groups", or "14 components (+2), 15 wires, 2 groups".</summary>
+    internal static string CanvasLine(int c0, int c1, int w0, int w1, int g0, int g1)
+    {
+      string One(int b, int a, string noun) =>
+        a + " " + (a == 1 ? noun : noun + "s") + (a == b ? "" : " (" + (a > b ? "+" : "-") + Math.Abs(a - b) + ")");
+      var line = One(c0, c1, "component") + ", " + One(w0, w1, "wire") + ", " + One(g0, g1, "group");
+      return c0 == c1 && w0 == w1 && g0 == g1 ? "unchanged: " + line : line;
+    }
+
     internal static string Delta(int before, int after, string noun)
     {
       var d = after - before;

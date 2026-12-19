@@ -5,7 +5,7 @@
        in; System.Text.Json is referenced for the payload. Run: dotnet test tests/Dwight.Labelling.Tests -->
 
   <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Dwight\Compat\NetFxCompat.cs" Link="labelling\Compat\NetFxCompat.cs" />
     <Compile Include="..\..\Dwight\Labelling\LabelTypes.cs" Link="labelling\LabelTypes.cs" />
     <Compile Include="..\..\Dwight\Labelling\ClusterSummaries.cs" Link="labelling\ClusterSummaries.cs" />
     <Compile Include="..\..\Dwight\Labelling\LabelCache.cs" Link="labelling\LabelCache.cs" />
@@ -33,6 +34,7 @@
     <Compile Include="..\..\Dwight\Labelling\RegionVocabulary.cs" Link="labelling\RegionVocabulary.cs" />
     <Compile Include="..\..\Dwight\Llm\ILlmProvider.cs" Link="llm\ILlmProvider.cs" />
     <Compile Include="..\..\Dwight\Llm\LlmTypes.cs" Link="llm\LlmTypes.cs" />
+    <Compile Include="..\..\Dwight\Llm\RhinoHost.cs" Link="llm\RhinoHost.cs" />
     <!-- LlmRequest's default answer budget is defined there (#216), so the two travel together. -->
     <Compile Include="..\..\Dwight\Llm\ThinkingBudget.cs" Link="llm\ThinkingBudget.cs" />
     <Compile Include="..\..\Dwight\Llm\StructuredOutput.cs" Link="llm\StructuredOutput.cs" />

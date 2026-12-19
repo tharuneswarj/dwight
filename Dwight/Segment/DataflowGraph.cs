@@ -31,8 +31,10 @@ namespace Dwight.Segment
     private static readonly List<int> Empty = new List<int>();
 
     /// <summary>The shared-input fan-out hubs to lift out before RPST (ADR-087): a node whose out-degree
-    /// (distinct downstream targets) is over the definition-relative threshold AND which is input-like - a UI
-    /// leaf (slider/param/value list) or a graph source. The input-like condition is the point: a shared
+    /// (distinct downstream targets) is over the definition-relative threshold AND which is a graph SOURCE
+    /// (no inputs: a slider, value list, toggle, or an unwired param). A UI leaf fed from upstream (a relay Panel)
+    /// used to qualify too; it no longer does (Reorganise rework Part A), because a fed hub is downstream of
+    /// one group and upstream of others, which put the shared group in a cycle. The input-like condition is the point: a shared
     /// SLIDER feeding 50 components must be lifted so it cannot collapse 50 sublogics into one cluster, but a
     /// central COMPUTATION node that legitimately feeds many consumers (a base surface) is not a noise hub and
     /// is left to anchor its region. Threshold is definition-relative (max of an absolute floor and a multiple
@@ -61,7 +63,10 @@ namespace Dwight.Segment
       var threshold = Math.Max(options.HubMinOutDegree, (int)Math.Ceiling(options.HubMedianFactor * Math.Max(1, median)));
 
       return input.Nodes
-        .Where(n => Out(n.Id) > threshold && (n.IsLeafType || In(n.Id) == 0))   // input-like fan-out only
+        .Where(n => Out(n.Id) > threshold && In(n.Id) == 0)   // SOURCES only (Reorganise rework Part A): a fan-out
+                                                         // Panel or param fed from upstream is a relay, not an
+                                                         // input - lifting it into the shared inputs group put
+                                                         // that group in a cycle with its own feeder
         .OrderBy(n => n.Key).Select(n => n.Id).ToList();
     }
 

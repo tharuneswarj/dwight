@@ -55,7 +55,7 @@ namespace Dwight.UI
       _web = new WebView { BrowserContextMenuEnabled = false };
       WebViewSupport.HardenNavigation(_web);
       _web.DocumentLoaded += (s, e) => { _loaded = true; foreach (var js in _pending) Exec(js); _pending.Clear(); };
-      _web.MessageReceived += (s, e) => Handle(e.Message);
+      WebViewSupport.OnMessage(_web, Handle);
       _web.DocumentTitleChanged += (s, e) => { var t = e.Title; if (!string.IsNullOrEmpty(t) && t.StartsWith("dwight:", StringComparison.Ordinal)) Handle(t.Substring(7)); };
       Content = _web;
 

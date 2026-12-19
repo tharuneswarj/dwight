@@ -233,6 +233,11 @@ namespace Dwight.UI
     public static bool ChipRings(string before, string after, bool windowOpen) =>
       !windowOpen && after != before && after == "waiting";
 
+    /// <summary>Tom's report (12 Dec): the chip stayed on the screen with Grasshopper minimised. The one window shows only while the canvas does,
+    /// chip or open alike, and comes back as it was when the canvas returns. Null means leave it as it is.</summary>
+    public static bool? FollowCanvas(bool canvasShowing, bool shownNow) =>
+      canvasShowing == shownNow ? (bool?)null : canvasShowing;
+
     // ---------------------------------------------------------------- placement (#176: everything here is LOGICAL points)
 
     internal readonly struct Box

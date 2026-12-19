@@ -38,9 +38,9 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
-          # 9.0.x satisfies global.json; 7.0.x is installed too so the net7.0-windows targeting packs resolve.
+          # 9.0.x satisfies global.json; 8.0.x is installed too so the net8.0 test runtimes are present.
           dotnet-version: |
-            7.0.x
+            8.0.x
             9.0.x
 
       - name: Restore

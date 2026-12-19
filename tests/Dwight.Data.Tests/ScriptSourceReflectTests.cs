@@ -162,5 +162,60 @@ namespace Dwight.Data.Tests
 
       Assert.NotEqual(SourceToken.ForScript(empty, src2), SourceToken.ForScript(opaque, src3));
     }
+
+    // ---- Rhino 7's C# Script (audit #4): a ScriptSource OBJECT with three texts ---------------------------
+
+    /// <summary>Shaped like ScriptComponents.ScriptSource in Rhino 7.38.</summary>
+    private sealed class LegacySource
+    {
+      public string UsingCode { get; set; } = "";
+      public string ScriptCode { get; set; } = "";
+      public string AdditionalCode { get; set; } = "";
+      public LegacySource Duplicate() => new LegacySource { UsingCode = UsingCode, ScriptCode = ScriptCode, AdditionalCode = AdditionalCode };
+    }
+
+    /// <summary>Shaped like ScriptComponents.Component_CSNET_Script: the editor view comes from two protected members.</summary>
+    private class LegacyCSharp
+    {
+      public LegacySource ScriptSource { get; set; } = new LegacySource();
+      protected string CreateSourceForEdit(LegacySource s) => "EDIT[" + s.UsingCode + "|" + s.ScriptCode + "|" + s.AdditionalCode + "]{TAG}";
+      protected virtual string ClearTemplateTags(string source) => source.Replace("{TAG}", "");
+    }
+
+    /// <summary>The same object with no editor members to reach: the three texts are read one after another.</summary>
+    private sealed class BareLegacyCSharp
+    {
+      public LegacySource ScriptSource { get; set; } = new LegacySource();
+    }
+
+    [Fact]
+    public void Rhino7_csharp_written_by_Dwight_reads_back_as_written()
+    {
+      const string given = "using System.Linq;\n\nA = x.Sum();";
+      Assert.True(LegacyCSharpSource.TrySplit(given, out var parts, out _));
+      var comp = new LegacyCSharp { ScriptSource = new LegacySource { UsingCode = parts.Using, ScriptCode = parts.Script, AdditionalCode = parts.Additional } };
+
+      Assert.True(ScriptSourceReflect.TryRead(comp, out var src));
+      Assert.Equal(given, src);
+    }
+
+    [Fact]
+    public void Rhino7_csharp_edited_by_hand_reads_as_its_editor_shows_it_without_the_stale_marker()
+    {
+      Assert.True(LegacyCSharpSource.TrySplit("A = 1;", out var parts, out _));
+      var comp = new LegacyCSharp { ScriptSource = new LegacySource { UsingCode = "", ScriptCode = "A = 2;", AdditionalCode = parts.Additional } };
+
+      Assert.True(ScriptSourceReflect.TryRead(comp, out var src));
+      Assert.Equal("EDIT[|A = 2;|]", src);
+      Assert.Equal("", comp.ScriptSource.AdditionalCode == parts.Additional ? "" : "the component's own source was changed by a read");
+    }
+
+    [Fact]
+    public void Rhino7_csharp_without_editor_members_reads_its_three_texts()
+    {
+      var comp = new BareLegacyCSharp { ScriptSource = new LegacySource { UsingCode = "using System.IO;", ScriptCode = "A = 1;", AdditionalCode = "int n;" } };
+      Assert.True(ScriptSourceReflect.TryRead(comp, out var src));
+      Assert.Equal("using System.IO;\n\nA = 1;\n\nint n;", src);
+    }
   }
 }

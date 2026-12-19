@@ -7,11 +7,11 @@
        still proving the deterministic guarantees outside the host. Run: dotnet test tests/Dwight.Layout.Tests -->
 
   <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
-    <NoWarn>NETSDK1138</NoWarn> <!-- net7.0 is EOL; we match the plugin's target deliberately -->
+    <!-- net8.0 matches the plugin target (17 Dec: moved from net7.0, which is out of support) -->
   </PropertyGroup>
 
   <ItemGroup>
@@ -30,6 +30,13 @@
     <Compile Include="..\..\Dwight\Layout\ClusterLayout.cs" Link="engine\ClusterLayout.cs" />
     <Compile Include="..\..\Dwight\Layout\ClusterArrangements.cs" Link="engine\ClusterArrangements.cs" />
     <Compile Include="..\..\Dwight\Layout\MacroRemap.cs" Link="engine\MacroRemap.cs" />
+    <Compile Include="..\..\Dwight\Layout\LayoutMetrics.cs" Link="engine\LayoutMetrics.cs" />
+    <Compile Include="..\..\Dwight\Layout\FlowLayout.cs" Link="engine\FlowLayout.cs" />
+    <Compile Include="..\..\Dwight\Layout\ArrangeGroups.cs" Link="engine\ArrangeGroups.cs" />
+    <Compile Include="..\..\Dwight\Layout\OpenSpot.cs" Link="engine\OpenSpot.cs" />
+    <!-- Part A's end-to-end check: a grouping made acyclic by the segmenter's pass lays out with no backward wire. -->
+    <Compile Include="..\..\Dwight\Segment\SegmentTypes.cs" Link="segment\SegmentTypes.cs" />
+    <Compile Include="..\..\Dwight\Segment\AcyclicGroups.cs" Link="segment\AcyclicGroups.cs" />
   </ItemGroup>
 
 </Project>

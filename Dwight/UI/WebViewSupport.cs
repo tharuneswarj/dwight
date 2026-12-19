@@ -18,6 +18,9 @@ namespace Dwight.UI
     {
       if (_forced) return;
       _forced = true;
+#if NETFRAMEWORK
+      PrepareRhino7WebView2();
+#endif
       try
       {
         var t = Type.GetType("Eto.Wpf.Forms.Controls.WebView2Handler, Eto.Wpf");
@@ -26,6 +29,70 @@ namespace Dwight.UI
       }
       catch { /* default handler */ }
     }
+
+    /// <summary>Route the page's messages to <paramref name="handle"/>. On Rhino 8 that is Eto's MessageReceived. Rhino 7's
+    /// Eto 2.7 has no such event, but its WebView2 handler hosts the WPF WebView2 control, so the net48 leg listens on
+    /// CoreWebView2.WebMessageReceived directly. Either way the shells' title transport stays as the last resort
+    /// (and is the only route on Rhino 7's IE fallback, where window.chrome.webview does not exist).</summary>
+    public static void OnMessage(WebView web, Action<string> handle)
+    {
+      if (web == null || handle == null) return;
+#if NETFRAMEWORK
+      try
+      {
+        if (web.ControlObject is Microsoft.Web.WebView2.Wpf.WebView2 wv)
+        {
+          void Hook(Microsoft.Web.WebView2.Core.CoreWebView2 core)
+          {
+            core.WebMessageReceived += (s, e) =>
+            {
+              string msg = null;
+              try { msg = e.TryGetWebMessageAsString(); } catch { }
+              if (msg != null) handle(msg);
+            };
+          }
+          if (wv.CoreWebView2 != null) Hook(wv.CoreWebView2);
+          else wv.CoreWebView2InitializationCompleted += (s, e) => { if (e.IsSuccess && wv.CoreWebView2 != null) Hook(wv.CoreWebView2); };
+        }
+      }
+      catch (Exception ex) { Rhino.RhinoApp.WriteLine($"Dwight: could not listen to the panel's messages ({ex.GetType().Name}); the title transport carries them."); }
+#else
+      web.MessageReceived += (s, e) => handle(e.Message);
+#endif
+    }
+
+#if NETFRAMEWORK
+    [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibrary(string path);
+
+    /// <summary>Rhino 7 spike. Rhino 7's Eto.Wpf 2.7 contains WebView2Handler, built against the WebView2 SDK 1.0.1020.30,
+    /// but Rhino 7 ships neither that SDK nor its native loader. Dwight carries both: the managed assemblies are embedded
+    /// (Costura answers the load), and this preloads the native WebView2Loader.dll from beside Dwight.gha, because
+    /// Windows would otherwise search Rhino's own folder for it. It also gives WebView2 a writable user-data folder:
+    /// left alone it uses a folder beside Rhino.exe, which is not writable, and that is the crash McNeel logged as
+    /// RH-76083 for a plug-in that shipped the WebView2 assemblies. An existing WEBVIEW2_USER_DATA_FOLDER is respected.</summary>
+    private static bool _prepared;
+    private static void PrepareRhino7WebView2()
+    {
+      if (_prepared) return;
+      _prepared = true;
+      try
+      {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER")))
+        {
+          var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dwight", "WebView2");
+          Directory.CreateDirectory(data);
+          Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", data);
+        }
+        var here = Path.GetDirectoryName(typeof(WebViewSupport).Assembly.Location) ?? "";
+        var loader = Path.Combine(here, "WebView2Loader.dll");
+        if (!File.Exists(loader)) { Rhino.RhinoApp.WriteLine("Dwight: WebView2Loader.dll is missing beside Dwight.gha; panels will use the fallback."); return; }
+        if (LoadLibrary(loader) == IntPtr.Zero)
+          Rhino.RhinoApp.WriteLine($"Dwight: could not load WebView2Loader.dll (error {System.Runtime.InteropServices.Marshal.GetLastWin32Error()}); panels will use the fallback.");
+      }
+      catch (Exception ex) { Rhino.RhinoApp.WriteLine($"Dwight: WebView2 preparation failed - {ex.GetType().Name}: {ex.Message}"); }
+    }
+#endif
 
     /// <summary>WP-2.2: lock the WebView down to its loaded shell. The shell is loaded via <c>LoadHtml</c>
     /// (an about:/data: origin, allowed); any REAL navigation - a clicked auto-link in model output, say - is
@@ -57,6 +124,9 @@ namespace Dwight.UI
     public static bool IsWebView2Available()
     {
       if (_available.HasValue) return _available.Value;
+#if NETFRAMEWORK
+      PrepareRhino7WebView2();   // the probe below calls into the native loader
+#endif
       bool ok;
       try
       {

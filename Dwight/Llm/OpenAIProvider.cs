@@ -20,6 +20,10 @@ namespace Dwight.Llm
   /// </summary>
   internal sealed class OpenAIProvider : ILlmProvider
   {
+    // The interface's defaults, stated here because net48 (Rhino 7) has no default interface members.
+    public bool StructuredArrivesAsText => false;
+    public bool KeepsHistoryAppendOnly => false;
+
     /// <summary>Does Dwight's connection carry tools to an OpenAI-compatible model (OpenAI, and Ollama local and
     /// Cloud, which share this adapter)? TRUE - <see cref="BuildBody"/> writes <c>request.Tools</c> into the
     /// body's <c>tools</c> array (<c>{type:"function", function:{name, description, parameters}}</c>), replays an

@@ -7,7 +7,7 @@
        Run: dotnet test tests/Dwight.Session.Tests -->
 
   <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -25,6 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Dwight\Compat\NetFxCompat.cs" Link="session\Compat\NetFxCompat.cs" />
     <Compile Include="..\..\Dwight\Session\SessionStoreCore.cs" Link="session\SessionStoreCore.cs" />
     <Compile Include="..\..\Dwight\Session\DwightNotes.cs" Link="session\DwightNotes.cs" />
     <Compile Include="..\..\Dwight\Session\NoteMarkdown.cs" Link="session\NoteMarkdown.cs" />

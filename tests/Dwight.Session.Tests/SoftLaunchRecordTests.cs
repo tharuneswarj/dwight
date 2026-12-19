@@ -73,7 +73,7 @@ namespace Dwight.Session.Tests
       }
       Assert.Contains("rec.Schema > SchemaMajor", core);   // not vacuous: the one gate is where this test says it is
       var csproj = File.ReadAllText(Path.Combine(root, "Dwight", "Dwight.csproj"));
-      Assert.Contains("<Version>1.0.2</Version>", csproj);   // Brief EZ, then Brief FD, then Brief FQ: the pin moves with the release (1.0.1 carries the package icon, 1.0.2 the five shell fixes); the gate above is the rule and stays
+      Assert.Contains("<Version>1.1.0</Version>", csproj);   // Brief EZ, then Brief FD, then Brief FQ, then v1.1: the pin moves with the release (1.0.1 carries the package icon, 1.0.2 the five shell fixes, 1.1.0 MCP and the Run on modes); the gate above is the rule and stays
     }
 
     private static string RepoRoot()

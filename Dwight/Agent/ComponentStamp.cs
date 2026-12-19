@@ -114,7 +114,7 @@ namespace Dwight.Agent
     private static string H(string s)
     {
       using (var sha = SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(s))).Substring(0, 16);
+        return Hex.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(s))).Substring(0, 16);
     }
   }
 

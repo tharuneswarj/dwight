@@ -225,7 +225,8 @@ namespace Dwight.Agent.Tests
       Assert.Equal(new[] { "ids" }, schema["required"].AsArray().Select(n => n.GetValue<string>()).ToArray());
       Assert.NotNull(schema["properties"]["dim"]);
       foreach (TurnCapability c in Enum.GetValues(typeof(TurnCapability)))
-        if (c != TurnCapability.RunScript) Assert.True(AgentLoopCore.IsGranted(c, AgentToolCatalog.ShowOnCanvas), c + " cannot call show_on_canvas");
+        if (c != TurnCapability.RunScript)
+          Assert.True(AgentLoopCore.IsGranted(c, c == TurnCapability.Direct ? Dwight.Direct.DirectToolCatalog.Show : AgentToolCatalog.ShowOnCanvas), c + " cannot call show_on_canvas");
       Assert.Contains("To point at components while you explain, call show_on_canvas with their ids.", AgentHostTools.CapabilitySentence());
     }
 

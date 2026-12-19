@@ -53,6 +53,14 @@ namespace Dwight.Agent
     /// <summary>Reads plus <c>run_script</c> - granted by an approved <c>run_script</c> consent card, on a conversation whose Full
     /// control is on. The tool runs ONE script, the exact source the card showed, once (U90).</summary>
     RunScript = 4,
+
+    /// <summary>
+    /// v1.1 step 1 (ADR-112 proposed): the chat's turn with the DIRECT tools - every <c>gh_</c> tool the MCP server serves, plus the
+    /// catalogue's reads - and no card. The same full control an outside agent has through MCP, so the two doors match. What the
+    /// gates used to hold is now the agent's job, through gh_solve and gh_verify and the guidelines its system prompt carries;
+    /// what stays enforced is the applier's own: the UI thread, one undo record per changing call, installed components only.
+    /// </summary>
+    Direct = 5,
   }
 
   /// <summary>How a turn ended. Every outcome other than <see cref="Complete"/> keeps whatever the turn
@@ -206,9 +214,13 @@ namespace Dwight.Agent
     /// host tool smuggled into the canvas contract.
     /// </summary>
     public static IReadOnlyList<ToolDescriptor> ToolsFor(TurnCapability capability) =>
-      AgentToolCatalog.All().Concat(AgentHostTools.All())
-        .Where(t => IsGranted(capability, t.Name))
-        .ToList();
+      capability == TurnCapability.Direct
+        // The direct tools, exactly as the MCP server lists them (v1.1 step 5: one family; the catalogue's reads are folded into
+        // them). No host tool: a direct turn raises no card.
+        ? Dwight.Direct.DirectToolCatalog.All().Where(t => IsGranted(capability, t.Name)).ToList()
+        : AgentToolCatalog.All().Concat(AgentHostTools.All())
+            .Where(t => IsGranted(capability, t.Name))
+            .ToList();
 
     /// <summary>
     /// The same list for a conversation whose Full control may be on (U90). WITH IT OFF this IS the list above, the same objects in
@@ -255,7 +267,10 @@ namespace Dwight.Agent
       // thing a turn must always be able to do - a read-only turn that cannot ask has no way out of
       // read-only. Enumerated here rather than waved through: the host set is grant-checked with the same
       // rigour as the catalogue, and it can never be a write path because it is UI-only by construction.
-      if (AgentHostTools.Knows(toolName)) return Is(toolName, AgentHostTools.RequestMutation);
+      if (AgentHostTools.Knows(toolName)) return capability != TurnCapability.Direct && Is(toolName, AgentHostTools.RequestMutation);
+
+      // v1.1 step 1: the direct tools belong to the direct turn and to no other, so every turn that existed before keeps its list.
+      if (Dwight.Direct.DirectToolCatalog.Knows(toolName)) return capability == TurnCapability.Direct;
 
       // U90: run_script is in no catalogue list and is granted to exactly one capability. Whether the CONVERSATION has Full control on is
       // the loop's own check (it holds the request), so this answers only what the capability allows.
@@ -276,6 +291,8 @@ namespace Dwight.Agent
           return IsRead(descriptor) || Is(toolName, AgentToolCatalog.SolveAndCheck);
         case TurnCapability.Scaffold:
           return IsRead(descriptor) || Is(toolName, AgentToolCatalog.ProposeScaffold);
+        case TurnCapability.Direct:
+          return false;   // v1.1 step 5: the direct turn holds the direct tools only; the catalogue's reads come through their folds
         default:
           return IsRead(descriptor);   // ReadOnly: pure reads only
       }
@@ -571,6 +588,9 @@ namespace Dwight.Agent
     public static bool AnnouncedNothingAsked(TurnCapability capability, TurnResult result)
     {
       if (result == null || result.Outcome == TurnOutcome.Stopped) return false;
+      // Brief GH: a direct turn has no request_mutation and raises no card, so "you made no request_mutation call" is false there and read
+      // as Dwight contradicting itself (ten-task run, task 7).
+      if (capability == TurnCapability.Direct) return false;
       if (result.ClosingStep) return false;   // Brief CN: it was asked what it was about to do, so saying so announces nothing, and the note says what happened
       if (result.RequestCalls > 0 || result.AskedForConsent || result.CardDoorCalls > 0) return false;
       if (TurnShape.AnnouncedWithoutAsking(result.Text, result.RequestCalls, result.ActingCalls,

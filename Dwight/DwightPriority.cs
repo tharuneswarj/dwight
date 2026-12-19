@@ -17,6 +17,9 @@ namespace Dwight
   {
     public override GH_LoadingInstruction PriorityLoad()
     {
+      // Rhino 7 port (audit #5): the words the model reads name the Rhino it is in.
+      try { Dwight.Llm.RhinoHost.Major = Rhino.RhinoApp.Version.Major; } catch { }
+      Dwight.Llm.StructuredOutput.VerbMemory = Dwight.Memory.MemoryHost.ForVerb;   // Brief GO/GP: the verbs read the first lines of user.md, nothing more
       Instances.CanvasCreated += OnCanvasCreated;
       return GH_LoadingInstruction.Proceed;
     }
@@ -55,6 +58,8 @@ namespace Dwight
       Safe("chord popup", () => DwightCanvasPopup.Attach(canvas));
       Safe("notes", () => Dwight.UI.CanvasNotes.Attach(canvas));   // Dwight notes: drawn whenever a document is open
       Safe("dock", () => Dwight.UI.DwightDock.Attach());   // the bottom-right per-file command dock (Plan 3)
+      Safe("mcp server", () => Dwight.Mcp.McpHost.StartIfConfigured());
+      Safe("desktop tidy", () => Dwight.Mcp.McpHost.TidyDesktopAtStart());   // the plain Desktop entry comes out once the extension is in; no startup popup (17 Dec)
 
       // Brief DH: Focus's windows go back when Rhino closes too: a Walk's ending restores them, and this is the last chance for one to end.
       Safe("walk close", () => RhinoApp.Closing += (s, e) => { try { Dwight.UI.WalkSession.Drop(); Dwight.UI.WalkFocus.Settle(); } catch { } });

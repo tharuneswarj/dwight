@@ -58,6 +58,10 @@ namespace Dwight.UI
       }
 
       var stream = new byte[0];
+#if NETFRAMEWORK
+      // net48 has no BrotliStream; BrotliSharpLib (MIT, managed, embedded by Costura) decodes the same stream.
+      stream = BrotliSharpLib.Brotli.DecompressBuffer(woff2, r.Position, compressed);
+#else
       using (var input = new MemoryStream(woff2, r.Position, compressed))
       using (var brotli = new BrotliStream(input, CompressionMode.Decompress))
       using (var output = new MemoryStream())
@@ -65,6 +69,7 @@ namespace Dwight.UI
         brotli.CopyTo(output);
         stream = output.ToArray();
       }
+#endif
 
       var at = 0;
       foreach (var e in entries)

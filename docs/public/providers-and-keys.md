@@ -1,5 +1,17 @@
 # Providers and keys
 
+## Run on
+
+**Run on** in Settings (and in the tour's Set up step) chooses what answers Dwight's tools.
+
+- **API key**: Dwight calls the provider you choose, with your own key. The rest of this page is about this choice.
+- **Claude Code**: Dwight routes through your own installed Claude Code, signed in with your own account. Dwight keeps one Claude Code process warm, so a tool answers in seconds. Dwight has no sign-in of its own; if Claude Code is signed out, Settings says so and offers **Sign in**, which opens Claude Code's own.
+- **Codex**: Dwight routes through your own installed Codex (`codex app-server`), using your own `codex login`; **Sign in** opens Codex's own. **Codex model** lists the models Codex offers your account; left empty, it is Codex's default.
+
+With Claude Code or Codex, the five tools and the Build chat run on that app's models and within its plan's limits. Dwight does not price those runs in Usage.
+
+## API key
+
 Dwight talks directly from your machine to the provider you choose, over HTTPS, with your own key. There is no Dwight server in between.
 
 ## Providers

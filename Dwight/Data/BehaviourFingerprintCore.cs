@@ -57,7 +57,7 @@ namespace Dwight.Data
 
       tokens.Sort(StringComparer.Ordinal);
       using (var sha = SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("|", tokens))));
+        return Hex.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("|", tokens))));
     }
 
     /// <summary>A generic param with exactly one source, no tree toggle, and no data of its own copies its

@@ -102,6 +102,17 @@ namespace Dwight
 
     public static bool IsBusy { get { lock (_lock) return _running; } }
 
+    // PR B (17 Dec): the other half of "one change at a time". While an outside app's change runs through the MCP server,
+    // Dwight's own tools wait, and say who is working. (The server already refuses an outside change while IsBusy.)
+    private static string _external;
+    /// <summary>The app whose change is running through MCP now, or null.</summary>
+    public static string ExternalActor { get { lock (_lock) return _external; } }
+    public static void SetExternal(string app) { lock (_lock) _external = app; }
+    /// <summary>A run of Dwight's own, or an outside app's change, holds the canvas.</summary>
+    public static bool Occupied { get { lock (_lock) return _running || _external != null; } }
+    /// <summary>The toast when Dwight cannot start: whose work is in the way.</summary>
+    public static string BusyLine { get { var w = ExternalActor; return w != null ? w + " is changing the canvas through MCP. Try again in a moment." : "Dwight is already on a task"; } }
+
     /// <summary>The panel the current run belongs to; null when nothing runs. The one window reads this to keep a running page alive when it is left.</summary>
     public static IResultPanel RunningPanel { get { lock (_lock) return _running ? _activePanel : null; } }
 
@@ -288,7 +299,7 @@ namespace Dwight
 
     private static Context Start(string action, IEnumerable<Guid> guids, IResultPanel adopt)
     {
-      lock (_lock) { if (_running) return null; }   // busy: the action shows a "still working" toast and bails
+      lock (_lock) { if (_running || _external != null) return null; }   // busy (or an outside app's change runs): the action shows a "still working" toast and bails
       LastAction = action;
       // Brief DA: another run ends a Walk, and its glow is about to be replaced. Brief EC unit 5b: a turn in the chat a Walk's step opened does not, and leaves the step lit.
       var keepsWalk = false;

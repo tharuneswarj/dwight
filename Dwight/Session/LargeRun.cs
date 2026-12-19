@@ -6,7 +6,7 @@ using Dwight.Models;
 namespace Dwight.Session
 {
   /// <summary>
-  /// Brief CS: what a verb says before a read that will cost real money. BESS: 4,972 components selected with one
+  /// Brief CS: what a verb says before a read that will cost real money. A large definition: 4,972 components selected with one
   /// click, Explain, 102.51 cents, with no word before or during. The ceiling asks whether a read FITS the model and a
   /// million-token model fits, so this is a second question after it: does the person want to pay for this one.
   ///

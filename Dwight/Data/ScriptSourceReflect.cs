@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Reflection;
 
 namespace Dwight.Data
 {
@@ -85,6 +87,9 @@ namespace Dwight.Data
       }
       catch { }
 
+      // Rhino 7's C# and VB Script components (audit #4): the source is a ScriptSource OBJECT holding three texts.
+      if (TryReadLegacySource(obj, t, out var legacy)) { source = legacy; return true; }
+
       // The legacy GhPython component (a plain settable Code property), and the older script components.
       // A property yielding an EMPTY string is a successful read, but it is not the best answer available:
       // the original walked past it to the next name, so that walk is preserved and an empty read is only
@@ -103,6 +108,60 @@ namespace Dwight.Data
         catch { }
       }
       return read;
+    }
+
+    /// <summary>
+    /// Rhino 7's C# Script (<c>ScriptComponents.Component_CSNET_Script</c>): a <c>ScriptSource</c> property whose value
+    /// carries <c>UsingCode</c>, <c>ScriptCode</c> and <c>AdditionalCode</c>. A script Dwight wrote reads back exactly as it
+    /// was given (<see cref="LegacyCSharpSource.OriginalOf"/>); any other reads as Rhino 7's own editor shows it, through
+    /// the component's protected <c>CreateSourceForEdit</c> and <c>ClearTemplateTags</c>, with Dwight's stale marker left
+    /// out; and if those cannot be reached, as the three texts one after another.
+    /// </summary>
+    private static bool TryReadLegacySource(object obj, Type t, out string source)
+    {
+      source = null;
+      try
+      {
+        var p = t.GetProperty("ScriptSource");
+        if (p == null || p.PropertyType == typeof(string) || !p.CanRead) return false;
+        var ss = p.GetValue(obj);
+        if (ss == null) return false;
+        var st = ss.GetType();
+        string Text(string name) => st.GetProperty(name)?.GetValue(ss) as string;
+        if (st.GetProperty("ScriptCode") == null) return false;
+        var u = Text("UsingCode") ?? "";
+        var s = Text("ScriptCode") ?? "";
+        var a = Text("AdditionalCode") ?? "";
+
+        var original = LegacyCSharpSource.OriginalOf(u, s, a);
+        if (original != null) { source = original; return true; }
+
+        var view = EditorView(obj, t, ss, st, a);
+        if (view != null) { source = view; return true; }
+
+        var parts = new[] { u, s, LegacyCSharpSource.WithoutMarker(a) }.Where(x => !string.IsNullOrWhiteSpace(x));
+        source = string.Join("\n\n", parts);
+        return true;
+      }
+      catch { return false; }
+    }
+
+    private const BindingFlags Instance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+    private static string EditorView(object obj, Type t, object ss, Type st, string additional)
+    {
+      try
+      {
+        var create = t.GetMethod("CreateSourceForEdit", Instance, null, new[] { st }, null);
+        var clear = t.GetMethod("ClearTemplateTags", Instance, null, new[] { typeof(string) }, null);
+        if (create == null || clear == null) return null;
+        var copy = st.GetMethod("Duplicate", Type.EmptyTypes)?.Invoke(ss, null) ?? ss;
+        if (!ReferenceEquals(copy, ss)) st.GetProperty("AdditionalCode")?.SetValue(copy, LegacyCSharpSource.WithoutMarker(additional));
+        var text = create.Invoke(obj, new[] { copy }) as string;
+        if (text == null) return null;
+        return clear.Invoke(obj, new object[] { text }) as string;
+      }
+      catch { return null; }
     }
   }
 }

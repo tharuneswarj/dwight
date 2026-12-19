@@ -75,6 +75,8 @@ namespace Dwight.UI
         _instance.ClientSize = new Size(ChipW, ChipH);
         _instance.Reposition();
         CommandHistory.Changed += () => { try { _instance?.Refresh(); } catch { } };
+        // PR B (17 Dec): the MCP Activity list follows every call as it starts and ends, and the chip shows an outside app at work.
+        Dwight.Mcp.McpActivity.Changed += () => { try { _instance?.PushActivity(); Application.Instance?.AsyncInvoke(() => { try { _instance?.PushChip(); } catch { } }); } catch { } };
         DwightTheme.Changed += t => { try { _instance?.Run($"dwightSetTheme({Js(t)})"); } catch { } };
         CanvasNotes.ShownChanged += () => { try { _instance?.PushNotes(); } catch { } };
         // Brief ED: the Notes pane follows every note change, and a solution's change of a note's state while the window is open.
@@ -119,7 +121,7 @@ namespace Dwight.UI
       _web = new WebView { BrowserContextMenuEnabled = false };
       WebViewSupport.HardenNavigation(_web);   // WP-2.2: block external navigation
       _web.DocumentLoaded += (s, e) => { _loaded = true; foreach (var js in _pending) Exec(js); _pending.Clear(); Refresh(); };
-      _web.MessageReceived += (s, e) => Handle(e.Message);
+      WebViewSupport.OnMessage(_web, Handle);
       _web.DocumentTitleChanged += (s, e) => { var t = e.Title; if (!string.IsNullOrEmpty(t) && t.StartsWith("dwight:", StringComparison.Ordinal)) Handle(t.Substring(7)); };
       _layout.Add(_web, 0, 0);
       Content = _layout;
@@ -132,9 +134,13 @@ namespace Dwight.UI
       if (html != null) _web.LoadHtml(html, null);
 
       _tick = new UITimer { Interval = 0.7 };  // keep pinned as the GH window moves/resizes
-      _tick.Elapsed += (s, e) => { Reposition(); CheckDocSwitch(); PollRun(); };
+      _tick.Elapsed += (s, e) => { FollowEditor(); Reposition(); CheckDocSwitch(); PollRun(); };
       _tick.Start();
-      Closed += (s, e) => { try { _tick.Stop(); } catch { } };
+      Closed += (s, e) =>
+      {
+        try { _tick.Stop(); } catch { }
+        try { if (_followed != null) { _followed.Resize -= OnEditorChanged; _followed.VisibleChanged -= OnEditorChanged; } } catch { }
+      };
     }
 
     private void Handle(string cmd)
@@ -149,6 +155,7 @@ namespace Dwight.UI
       if (cmd == "new" || cmd.StartsWith("new:", StringComparison.Ordinal)) { DwightCanvasPopup.Safe(() => DwightScaffold.Open()); return; }
       if (cmd.StartsWith("dockmove:", StringComparison.Ordinal)) { var p = cmd.Substring(9); var c = p.IndexOf(':'); if (c >= 0) p = p.Substring(0, c); if (int.TryParse(p, out var sx)) DragTo(sx); return; }
       if (cmd.StartsWith("hist:", StringComparison.Ordinal)) { HandleHistory(cmd.Substring(5)); return; }
+      if (cmd.StartsWith("act:", StringComparison.Ordinal)) { HandleActivity(cmd.Substring(4)); return; }
       if (cmd.StartsWith("chat:", StringComparison.Ordinal)) { var t = cmd.Substring(5); var c = t.IndexOf(':'); if (c >= 0) t = t.Substring(0, c); OpenChat(t); return; }
       if (cmd.StartsWith("open:", StringComparison.Ordinal))
       {
@@ -410,7 +417,7 @@ namespace Dwight.UI
     {
       var waiting = false;
       foreach (var v in _view) if (RowLive(v.Cmd) == OneWindowCore.LiveWaiting) { waiting = true; break; }
-      var state = OneWindowCore.ChipState(DwightSession.IsBusy, waiting, _doneUnseen);
+      var state = OneWindowCore.ChipState(DwightSession.IsBusy || DwightSession.ExternalActor != null, waiting, _doneUnseen);
       if (state == _chipState) return;
       var rings = OneWindowCore.ChipRings(_chipState, state, _expanded);
       _chipState = state;
@@ -515,6 +522,28 @@ namespace Dwight.UI
       catch { }
     }
 
+    // ---- PR B: the MCP Activity view ----
+    private static bool _actReads;
+
+    private void PushActivity()
+    {
+      var on = false;
+      try { on = Dwight.Mcp.McpHost.ModeOn; } catch { }
+      Run($"dwightDockActivity({Js(Dwight.Mcp.McpActivity.ViewJson(on, _actReads))})");
+    }
+
+    private void HandleActivity(string rest)
+    {
+      var c = rest.IndexOf(':', rest.StartsWith("select:", StringComparison.Ordinal) ? 7 : 0);
+      if (rest.StartsWith("reads:", StringComparison.Ordinal)) { _actReads = rest.StartsWith("reads:on", StringComparison.Ordinal); PushActivity(); return; }
+      if (rest.StartsWith("list", StringComparison.Ordinal)) { PushActivity(); return; }
+      if (rest.StartsWith("select:", StringComparison.Ordinal))
+      {
+        var n = c > 0 ? rest.Substring(7, c - 7) : rest.Substring(7);   // the title fallback may trail a timestamp
+        if (int.TryParse(n, out var id)) Dwight.Mcp.McpHost.SelectActivity(id);
+      }
+    }
+
     private void PushNotes() => Run($"dwightDockNotes({(CanvasNotes.Shown ? "true" : "false")})");
 
     // ---------------------------------------------------------------- Brief ED: the Notes pane
@@ -556,6 +585,7 @@ namespace Dwight.UI
       PushNotes();
       PushNoteList();
       Run($"dwightDockFile({Js(FileName(doc))})");
+      PushActivity();
       Run($"dwightChipState({Js(_chipState)})");   // the state holds: a reloaded home page is told again, since it starts with none
 
       _view = CommandHistory.ForActiveFileView();   // provenance-aware (#179); Open indexes this same list
@@ -571,8 +601,31 @@ namespace Dwight.UI
           !string.IsNullOrEmpty(c.ThreadId), RowLive(c), c.State, Ago(c.Time), v.From));
       }
       Run($"dwightDockList({Js(arr.ToJsonString())})");
+      PushResume(doc);
       RefreshHistory(doc);
       Run($"dwightSetTheme({Js(DwightTheme.Current())})");
+    }
+
+    /// <summary>Brief GP: the resume card at the top of History, while Projects (preview) is on and the file has a note. Null clears it.</summary>
+    private void PushResume(GH_Document doc)
+    {
+      System.Text.Json.Nodes.JsonObject card = null;
+      try
+      {
+        if (doc != null && Dwight.Memory.MemoryHost.On)
+        {
+          var file = Dwight.Memory.MemoryPaths.Physical(Dwight.Memory.MemoryHost.BaseDir, Dwight.Memory.MemoryPathKind.Resume, null, doc.DocumentID.ToString("D"));
+          var note = file == null ? "" : Dwight.Memory.MemoryStore.ReadOrEmpty(file);
+          var lastChat = -1;
+          for (var i = 0; i < _view.Count && lastChat < 0; i++)
+            if (!string.IsNullOrEmpty(_view[i].Cmd.ThreadId) && CommandHistory.ThreadTitle(doc, _view[i].Cmd.ThreadId) != null) lastChat = i;
+          var changes = new System.Collections.Generic.List<Dwight.Memory.ResumeChange>();
+          foreach (var c in CommandHistory.Changes(doc)) changes.Add(new Dwight.Memory.ResumeChange { Words = c.Done ?? c.UndoName, Utc = c.Utc, Reverted = c.Reverted });
+          card = Dwight.Memory.ResumeCard.Json(note, changes, lastChat, DateTime.UtcNow);
+        }
+      }
+      catch { card = null; }
+      Run($"dwightDockResume({Js(card == null ? "" : card.ToJsonString())})");
     }
 
     // ---------------------------------------------------------------- Brief AP: History
@@ -664,6 +717,42 @@ namespace Dwight.UI
         Reposition();
       }
       catch { }
+    }
+
+    // Tom's report (12 Dec): the chip stayed up with Grasshopper minimised. Owning the window is not enough on its own (the owner can be Rhino's
+    // window when the editor was not there yet, and a hidden editor never takes its owned windows with it), so the window follows the canvas
+    // itself: the editor's own minimise, restore and hide move it at once, and the tick catches anything else.
+    private System.Windows.Forms.Form _followed;
+
+    private void FollowEditor()
+    {
+      try
+      {
+        var ed = Instances.DocumentEditor;
+        if (!ReferenceEquals(ed, _followed))
+        {
+          if (_followed != null) { _followed.Resize -= OnEditorChanged; _followed.VisibleChanged -= OnEditorChanged; }
+          _followed = ed;
+          if (ed != null) { ed.Resize += OnEditorChanged; ed.VisibleChanged += OnEditorChanged; }
+        }
+        var change = OneWindowCore.FollowCanvas(WalkBar.CanvasShowingNow(), Visible);
+        if (change == null) return;
+        if (change.Value)
+        {
+          ShowActivated = false;   // coming back with Grasshopper must not take the keyboard from it
+          Visible = true;
+          NativeWindowEffects.SetGhOwner(this);   // the editor may exist now when it did not at attach
+          Reposition();
+        }
+        else Visible = false;
+      }
+      catch { }
+    }
+
+    private void OnEditorChanged(object sender, EventArgs e)
+    {
+      var app = Application.Instance;
+      if (app != null) app.AsyncInvoke(FollowEditor); else FollowEditor();
     }
 
     /// <summary>The one place the window is placed, on every tick: the chip follows the canvas, and so does the window until the user moves or

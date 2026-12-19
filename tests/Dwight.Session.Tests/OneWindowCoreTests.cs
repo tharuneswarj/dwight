@@ -241,6 +241,26 @@ namespace Dwight.Session.Tests
       Assert.Equal("waiting", OneWindowCore.ChipState(false, true, false));
     }
 
+    // ---------------------------------------------------------------- the window follows Grasshopper (Tom's report, 12 Dec)
+
+    [Theory]
+    [InlineData(false, true, false)]    // Grasshopper minimised or hidden with the chip up: hide it
+    [InlineData(true, false, true)]     // Grasshopper back: show it again
+    [InlineData(true, true, null)]      // nothing to do
+    [InlineData(false, false, null)]
+    public void The_window_shows_only_while_the_canvas_does(bool canvasShowing, bool shownNow, bool? expected) =>
+      Assert.Equal(expected, OneWindowCore.FollowCanvas(canvasShowing, shownNow));
+
+    [Fact]
+    public void The_dock_follows_the_editor_on_every_tick_and_on_its_minimise_and_hide()
+    {
+      var dock = Source("Dwight", "UI", "DwightDock.cs");
+      Assert.Contains("_tick.Elapsed += (s, e) => { FollowEditor();", dock);
+      Assert.Contains("OneWindowCore.FollowCanvas(WalkBar.CanvasShowingNow(), Visible)", dock);
+      Assert.Contains("ed.Resize += OnEditorChanged; ed.VisibleChanged += OnEditorChanged;", dock);
+      Assert.Contains("ShowActivated = false;", dock);   // coming back never takes the keyboard
+    }
+
     // ---------------------------------------------------------------- while Dwight is working
 
     [Theory]
@@ -433,7 +453,7 @@ namespace Dwight.Session.Tests
     public void A_page_has_its_own_new_view_so_an_old_documents_message_cannot_land_on_a_new_owner()
     {
       Assert.Contains("_web = new WebView { BrowserContextMenuEnabled = false };", Panel);
-      Assert.Contains("_web.MessageReceived += (s, e) => Handle(e.Message);", Panel);
+      Assert.Contains("WebViewSupport.OnMessage(_web, Handle);", Panel);   // Rhino 7 spike: Eto's MessageReceived on net7, CoreWebView2 on net48
       Assert.Contains("if (string.IsNullOrEmpty(cmd) || _closed) return;", Panel);
     }
 
@@ -518,10 +538,12 @@ namespace Dwight.Session.Tests
     public void A_verb_during_a_run_keeps_its_toast_and_the_window_does_not_turn()
     {
       var session = Source("Dwight", "DwightSession.cs");
-      var busy = session.IndexOf("lock (_lock) { if (_running) return null; }", StringComparison.Ordinal);
+      // PR B (17 Dec): an outside app's change through MCP holds the canvas too.
+      var busy = session.IndexOf("lock (_lock) { if (_running || _external != null) return null; }", StringComparison.Ordinal);
       var show = session.IndexOf("ctx.Panel = adopt ?? ResultSurface.Show(", StringComparison.Ordinal);
       Assert.True(busy > 0 && show > busy, "the busy check must come before the window turns");
-      Assert.Contains("DwightToast.Show(\"Dwight is already on a task\")", Source("Dwight", "LlmActions.cs"));
+      Assert.Contains("DwightToast.Show(DwightSession.BusyLine)", Source("Dwight", "LlmActions.cs"));
+      Assert.Contains(": \"Dwight is already on a task\"; } }", session);
     }
 
     [Fact]
@@ -533,7 +555,7 @@ namespace Dwight.Session.Tests
         var at = verbs.IndexOf(head, StringComparison.Ordinal);
         Assert.True(at > 0, head);
         var body = verbs.Substring(at, verbs.IndexOf(".Undo()", at, StringComparison.Ordinal) - at);
-        Assert.Contains("if (DwightSession.IsBusy)", body);
+        Assert.Contains("if (DwightSession.Occupied)", body);
       }
     }
 

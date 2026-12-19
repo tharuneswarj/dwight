@@ -4,8 +4,10 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json.Nodes;
+#if !NETFRAMEWORK
 using GhJSON.Core;
 using GhJSON.Grasshopper;
+#endif
 using Grasshopper;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Parameters;
@@ -69,6 +71,9 @@ namespace Dwight.Data
     /// </summary>
     public static void PlaceCopyOffset(GH_Document doc, string json, Action<string> log)
     {
+#if NETFRAMEWORK
+      log("Dwight: placing a GhJSON copy needs Rhino 8.");
+#else
       var cleaned = GhJsonGuards.StripInternalizedData(json, out var stripped);
 
       doc.ScheduleSolution(10, d =>
@@ -99,6 +104,7 @@ namespace Dwight.Data
           log($"Dwight: failed to place the GhJSON copy - {ex.Message}");
         }
       });
+#endif
     }
 
     /// <summary>
@@ -206,8 +212,10 @@ namespace Dwight.Data
 
           var idToGuid = IdToGuidFromGraph(graph, layout.Centers.Keys);
           var replaced = ReplaceContainedGroups(d, new HashSet<Guid>(idToGuid.Values), actions);   // RR15 #31: replace fully-contained existing groups
+          DetachFromPartialGroups(d, new HashSet<Guid>(idToGuid.Values), actions);   // so a group that keeps others does not stretch to follow
           var (guidToCluster, guidToCentre) = GuidMaps(idToGuid, macro, layout.Centers);
-          var (moved, grouped, _, shiftX, shiftY) = ApplyLayoutCore(d, idToGuid, layout, labels, actions);
+          var (moved, grouped, regionGroups, shiftX, shiftY) = ApplyLayoutCore(d, idToGuid, layout, labels, actions);
+          AddOuterGroup(d, idToGuid.Values, regionGroups.Values, actions);   // one box round the whole result
           FillCentresSink(centresSink, idToGuid, layout.Centers, shiftX, shiftY);   // WP-1 RR1: for the reopen liveness check
           var faded = FadeInterGroupWires(d, guidToCluster, guidToCentre, actions);   // inter-group only, undoable
 
@@ -224,7 +232,7 @@ namespace Dwight.Data
           }
 
           if (actions.Count > 0) { Dwight.Session.ChangeLog.NoteVerb(d, d.UndoUtil.RecordEvent("Dwight: Reorganise", actions), "Dwight: Reorganise", DwightVerbs.Reorganise); recorded = true; Instances.RedrawCanvas(); }
-          var summary = $"Reorganised - moved {moved} component(s), {grouped} labelled group(s), faded {faded} wire(s)." +
+          var summary = $"Reorganised - moved {moved} component(s), {grouped} labelled group(s) inside one \"{OuterGroupName}\" group, faded {faded} wire(s)." +
                         (replaced > 0 ? $" Replaced {replaced} existing group(s)." : "") +
                         " Wiring and values are unchanged (verified); one Ctrl-Z reverts the layout and the wire display.";
           log(summary);
@@ -256,7 +264,7 @@ namespace Dwight.Data
     /// </summary>
     public static void ApplyBestPractice(GH_Document doc, DwightGraph graph, IReadOnlyDictionary<int, int> macro,
       IReadOnlyDictionary<int, string> labels, IReadOnlyList<(string Kind, IReadOnlyList<int> Clusters)> hints,
-      Dwight.Layout.ArrangementMode arrangement, Action<string> log, Action<ApplyOutcome> done = null)
+      Dwight.Layout.ArrangementMode arrangement, Action<string> log, Action<ApplyOutcome> done = null, TidyIoResult sink = null)
     {
       doc.ScheduleSolution(10, d =>
       {
@@ -268,6 +276,7 @@ namespace Dwight.Data
 
           // RR15 #31: replace the groups this Reorganise fully contains (before inserting Dwight's own grouping).
           var replaced = ReplaceContainedGroups(d, new HashSet<Guid>(IdToGuidFromGraph(graph, macro.Keys).Values), actions);
+          DetachFromPartialGroups(d, new HashSet<Guid>(IdToGuidFromGraph(graph, macro.Keys).Values), actions);
 
           // 1. INSERT the boundary params FIRST (real pass-through components) and capture the records, so the
           //    layout below can place them as first-class nodes. Ordering fix: segment -> INSERT -> layout -> apply.
@@ -288,7 +297,7 @@ namespace Dwight.Data
             if (macro.TryGetValue(e.FromId, out var cf) && macro.TryGetValue(e.ToId, out var ct) && cf == ct)
               augEdges.Add(e);
 
-          var augMacro = new Dictionary<int, int>(macro);
+          var augMacro = macro.ToDictionary(kv => kv.Key, kv => kv.Value);
           var idToGuid = IdToGuidFromGraph(graph, ids);
           var pOutIds = new List<(int id, int cluster)>();   // outputs -> snap to their group's RIGHT edge
           var pInIds = new List<(int id, int cluster)>();    // inputs  -> snap to their group's LEFT edge
@@ -297,13 +306,13 @@ namespace Dwight.Data
             var srcCompId = graph.NodeByGuid(r.SrcCompGuid)?.Id ?? -1;
             if (srcCompId < 0) continue;
             var outId = nextId++;
-            augNodes.Add(new Dwight.Layout.LayoutNode(outId, r.OutGuid, BoundaryParamW, BoundaryParamH));
+            augNodes.Add(new Dwight.Layout.LayoutNode(outId, r.OutGuid, ParamWidth(d, r.OutGuid), BoundaryParamH));
             augMacro[outId] = r.Cu; idToGuid[outId] = r.OutGuid; pOutIds.Add((outId, r.Cu));
             augEdges.Add(new Dwight.Layout.LayoutEdge(srcCompId, outId));
             foreach (var pin in r.Pins)
             {
               var inId = nextId++;
-              augNodes.Add(new Dwight.Layout.LayoutNode(inId, pin.InGuid, BoundaryParamW, BoundaryParamH));
+              augNodes.Add(new Dwight.Layout.LayoutNode(inId, pin.InGuid, ParamWidth(d, pin.InGuid), BoundaryParamH));
               augMacro[inId] = pin.Cv; idToGuid[inId] = pin.InGuid; pInIds.Add((inId, pin.Cv));
               augEdges.Add(new Dwight.Layout.LayoutEdge(outId, inId));
               foreach (var cg in pin.ConsumerCompGuids)
@@ -325,14 +334,29 @@ namespace Dwight.Data
 
           // RR16 #33: the boundary layout honours the Settings arrangement (compact/chain/vertical/grid), like a
           // normal Reorganise's first-shown mode - it just stays terminal (no post-hoc switcher, params inserted).
-          var layout = Dwight.Layout.ClusterLayout.Layout(augNodes, augEdges, augMacro, hints, new Dwight.Layout.LayoutOptions { Arrangement = arrangement });
+          var inputsColumn = Dwight.Config.DwightSettings.Current?.ReorganiseInputsColumn ?? true;
+          var paramRole = new Dictionary<int, int>();
+          foreach (var p in pInIds) paramRole[p.id] = Dwight.Layout.FlowNode.RoleIn;
+          foreach (var p in pOutIds) paramRole[p.id] = Dwight.Layout.FlowNode.RoleOut;
+          // Flow lays each group out as one stage (Tidy I/O): its input params in a column at its left edge, its output
+          // params in a column at its right edge, every group right of what feeds it, so every wire still runs forward.
+          var layout = arrangement == Dwight.Layout.ArrangementMode.Flow
+            ? Dwight.Layout.FlowLayout.Layout(TidyFlowNodes(graph, d, ids, augNodes, paramRole), TidyFlowEdges(graph, d, ids, augEdges),
+                augMacro, new Dwight.Layout.LayoutOptions { Arrangement = arrangement, InputsColumn = inputsColumn, StagedGroups = true }, inputsColumn)
+            : Dwight.Layout.ClusterLayout.Layout(augNodes, augEdges, augMacro, hints, new Dwight.Layout.LayoutOptions { Arrangement = arrangement, InputsColumn = inputsColumn });
           var sizeById = augNodes.ToDictionary(n => n.Id, n => (n.Width, n.Height));
-          SnapParamsToEdges(layout, augMacro, sizeById, pInIds, pOutIds);   // inputs in a left-edge column, outputs in a right-edge column
+          // Flow (rework Part B) already places each boundary param in its group's band, in the column right after
+          // what feeds it, so every wire stays forward; snapping them out to the box edges would undo that.
+          if (arrangement != Dwight.Layout.ArrangementMode.Flow)
+            SnapParamsToEdges(layout, augMacro, sizeById, pInIds, pOutIds);   // inputs in a left-edge column, outputs in a right-edge column
 
           // 3. apply from that ONE layout, so components, groups, scribbles and params are mutually consistent:
           //    move (incl the params, engine-placed at the boundary) + flat labelled groups (params auto-join via
           //    augMacro) + scribbles (boxes final) + apply the wire-display setting to the boundary crossings.
-          var (moved, grouped, _, _, _) = ApplyLayoutCore(d, idToGuid, layout, labels, actions);
+          var (moved, grouped, regionGroups, shiftX, shiftY) = ApplyLayoutCore(d, idToGuid, layout, labels, actions);
+          var ioMade = new List<GH_Group>();
+          var ioGroups = AddIoGroups(d, idToGuid, pInIds, pOutIds, actions, ioMade);   // inputs cyan, outputs blue, inside each group
+          AddOuterGroup(d, idToGuid.Values, regionGroups.Values.Concat(ioMade), actions);   // one box round the whole result
           var faded = SetBoundaryWireDisplay(d, records, actions);   // every boundary crossing honours the setting (no length gate)
 
           // 4a. WP-3 COMPLETENESS: every inserted boundary param must be CONNECTED - a source AND >=1 recipient.
@@ -362,8 +386,15 @@ namespace Dwight.Data
           }
 
           if (actions.Count > 0) { Dwight.Session.ChangeLog.NoteVerb(d, d.UndoUtil.RecordEvent("Dwight: Reorganise (best-practice)", actions), "Dwight: Reorganise (best-practice)", DwightVerbs.Reorganise); recorded = true; Instances.RedrawCanvas(); }
-          var summary = $"Reorganised (best-practice) - moved {moved} component(s), {grouped} labelled group(s), " +
-                        $"{records.Count} labelled boundary interface(s), faded {faded} boundary wire(s)." +
+          if (sink != null)   // what the arrangement switcher needs to re-lay this result out later (guid-keyed)
+          {
+            foreach (var kv in augMacro) if (idToGuid.TryGetValue(kv.Key, out var g)) sink.GuidToCluster[g] = kv.Value;
+            foreach (var p in pInIds) if (idToGuid.TryGetValue(p.id, out var g)) sink.Inputs.Add(g);
+            foreach (var p in pOutIds) if (idToGuid.TryGetValue(p.id, out var g)) sink.Outputs.Add(g);
+            FillCentresSink(sink.Centres, idToGuid, layout.Centers, shiftX, shiftY);
+          }
+          var summary = $"Reorganised (best-practice) - moved {moved} component(s), {grouped} labelled group(s) inside one \"{OuterGroupName}\" group, " +
+                        $"{records.Count} labelled boundary interface(s) in {ioGroups} input/output group(s), faded {faded} boundary wire(s)." +
                         (replaced > 0 ? $" Replaced {replaced} existing group(s)." : "") +
                         " Wiring is behaviour-identical (verified, pass-through); one Ctrl-Z reverts.";
           log(summary);
@@ -531,6 +562,60 @@ namespace Dwight.Data
       try { return g.ObjectIDs ?? new List<Guid>(); } catch { return new List<Guid>(); }
     }
 
+    /// <summary>The name of the one group that wraps a whole Reorganise result.</summary>
+    internal const string OuterGroupName = "Reorganised";
+    internal static readonly Color OuterGroupColour = Color.FromArgb(40, 235, 235, 235);
+
+    /// <summary>Tharun, 13 Dec: everything one Reorganise arranged sits in one outer group, so the user can move,
+    /// select or delete the result as a unit. Members: every arranged component and param, plus the region and
+    /// Inputs/Outputs groups made in this run (scribbles ride in their region groups, so the switcher and
+    /// <see cref="HasArrangementGroups"/> never take this group for a region). It goes first in the draw order, so it
+    /// draws under the region groups. A later Reorganise over the same set replaces it like any group it fully
+    /// contains. Non-computational, in the same undo record.</summary>
+    private static GH_Group AddOuterGroup(GH_Document d, IEnumerable<Guid> arranged, IEnumerable<GH_Group> innerGroups,
+      List<IGH_UndoAction> actions)
+    {
+      try
+      {
+        var members = arranged.Where(g => d.FindObject(g, true) != null).ToList();
+        if (members.Count == 0) return null;
+        var group = new GH_Group { NickName = OuterGroupName, Colour = OuterGroupColour };
+        foreach (var g in members) group.AddObject(g);
+        foreach (var inner in innerGroups) if (inner != null) group.AddObject(inner.InstanceGuid);
+        d.AddObject(group, false, 0);
+        actions.Add(new GH_AddObjectAction(group));
+        return group;
+      }
+      catch { return null; /* the result still stands without its outer box */ }
+    }
+
+    /// <summary>Gate 13 Dec (PR 362, O3): a group that holds some of the reorganised components and some that stay
+    /// stretched its box to follow the moved ones, up to 4,200 units. Reorganise gives the moved components groups of
+    /// their own, so it takes them out of such a group (the group keeps everything else), in the same undo record.
+    /// Runs after <see cref="ReplaceContainedGroups"/>, so every group still holding a reorganised component is one
+    /// of these.</summary>
+    private static int DetachFromPartialGroups(GH_Document d, ISet<Guid> scope, List<IGH_UndoAction> actions)
+    {
+      var detached = 0;
+      try
+      {
+        foreach (var g in d.Objects.OfType<GH_Group>().ToList())
+        {
+          var leaving = GroupMemberIds(g).Where(scope.Contains).ToList();
+          if (leaving.Count == 0) continue;
+          try
+          {
+            actions.Add(new GH_GenericObjectAction(g));
+            foreach (var m in leaving) { g.RemoveObject(m); detached++; }
+            g.Attributes?.ExpireLayout();
+          }
+          catch { /* a group that cannot be edited keeps its members; it only stretches */ }
+        }
+      }
+      catch { }
+      return detached;
+    }
+
     /// <summary>RR15 #31: Reorganise REPLACES the groups it fully contains. Delete every existing group whose
     /// component members are ALL inside the reorganised scope (a group spilling outside is left alone), plus its
     /// own label scribbles (they travel with the box), in the SAME undo record - then Dwight's grouping is applied
@@ -608,6 +693,16 @@ namespace Dwight.Data
           sink[guid] = new Dwight.Layout.PointD(kv.Value.X + shiftX, kv.Value.Y + shiftY);
     }
 
+    /// <summary>gh_arrange: move a laid-out set into place, its top-left kept where it was, one pivot action per move
+    /// (the caller records them as one undo event). Returns how many moved. Moves only; the caller checks the fingerprint.</summary>
+    internal static int MoveLayoutInPlace(GH_Document d, DwightGraph graph, Dwight.Layout.ClusterLayout.Result layout,
+      List<IGH_UndoAction> actions)
+    {
+      var idToGuid = IdToGuidFromGraph(graph, layout.Centers.Keys);
+      var (shiftX, shiftY) = AnchorShift(d, idToGuid, layout.Centers);
+      return MoveToTargets(d, idToGuid, layout.Centers, shiftX, shiftY, actions);
+    }
+
     /// <summary>The shift that puts the laid-out set's bounding-box top-left back where it was, from the live
     /// bounds (read once, before any move). Objects with degenerate (un-laid-out) bounds - e.g. just-inserted
     /// boundary params - are SKIPPED, so the anchor is taken from the real set, not their (0,0) placeholder.</summary>
@@ -624,7 +719,60 @@ namespace Dwight.Data
         origMinX = Math.Min(origMinX, b.X); origMinY = Math.Min(origMinY, b.Y);
         newMinX = Math.Min(newMinX, kv.Value.X - b.Width / 2.0); newMinY = Math.Min(newMinY, kv.Value.Y - b.Height / 2.0);
       }
-      return origMinX == double.MaxValue ? (0.0, 0.0) : (origMinX - newMinX, origMinY - newMinY);
+      if (origMinX == double.MaxValue) return (0.0, 0.0);
+      var shiftX = origMinX - newMinX; var shiftY = origMinY - newMinY;
+      try { return OpenAreaShift(d, idToGuid, centres, shiftX, shiftY); }
+      catch { return (shiftX, shiftY); }   // fail safe: where it was is always a valid answer
+    }
+
+    /// <summary>Tharun, 13 Dec: Reorganise must not place anything on top of what it is not arranging; it uses open
+    /// canvas. The laid-out block (header band above it included) keeps its top-left where the arranged components
+    /// were when that is clear, and otherwise goes to the nearest clear spot (<see cref="Dwight.Layout.OpenSpot"/>).
+    /// Obstacles are every object NOT being arranged, except the groups that hold arranged components and their
+    /// non-component members (headers, notes), which move or are rebuilt with them. Such a group's components and
+    /// parameters that are not being arranged stay put, so they are obstacles.</summary>
+    private static (double, double) OpenAreaShift(GH_Document d, IReadOnlyDictionary<int, Guid> idToGuid,
+      IReadOnlyDictionary<int, Dwight.Layout.PointD> centres, double shiftX, double shiftY)
+    {
+      var arranged = new HashSet<Guid>();
+      double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+      foreach (var kv in centres)
+      {
+        if (!idToGuid.TryGetValue(kv.Key, out var guid)) continue;
+        arranged.Add(guid);
+        var b = d.FindObject(guid, true)?.Attributes?.Bounds ?? RectangleF.Empty;
+        double w = b.Width >= 1 ? b.Width : BoundaryParamW, h = b.Height >= 1 ? b.Height : BoundaryParamH;
+        minX = Math.Min(minX, kv.Value.X - w / 2); maxX = Math.Max(maxX, kv.Value.X + w / 2);
+        minY = Math.Min(minY, kv.Value.Y - h / 2); maxY = Math.Max(maxY, kv.Value.Y + h / 2);
+      }
+      if (arranged.Count == 0) return (shiftX, shiftY);
+
+      // groups that hold an arranged component travel with it: the group box and its non-component members (headers,
+      // notes), which move or are rebuilt with it, are not obstacles. Its OTHER components and parameters are: they stay
+      // where they are, so the block must not land on them (gate 13 Dec, O1: a 30-component gh_arrange that took one
+      // member of a 20-member group stayed in place on top of six of the other nineteen).
+      var travelling = new HashSet<Guid>();
+      foreach (var g in d.Objects.OfType<GH_Group>())
+      {
+        var ids = GroupMemberIds(g).ToList();
+        if (!ids.Any(arranged.Contains)) continue;
+        travelling.Add(g.InstanceGuid);
+        foreach (var m in ids)
+          if (!(d.FindObject(m, true) is IGH_ActiveObject)) travelling.Add(m);
+      }
+      var obstacles = new List<Dwight.Layout.SpotBox>();
+      foreach (var o in d.Objects)
+      {
+        if (arranged.Contains(o.InstanceGuid) || travelling.Contains(o.InstanceGuid) || o.Attributes == null) continue;
+        var b = o.Attributes.Bounds;
+        if (b.Width < 1 || b.Height < 1) continue;
+        obstacles.Add(new Dwight.Layout.SpotBox(b.X, b.Y, b.Width, b.Height));
+      }
+      if (obstacles.Count == 0) return (shiftX, shiftY);
+
+      const double header = 80;   // the region headers sit above the laid-out members
+      var (x, y) = Dwight.Layout.OpenSpot.Find(maxX - minX, maxY - minY + header, minX + shiftX, minY + shiftY - header, obstacles);
+      return (x - minX, y + header - minY);
     }
 
     /// <summary>Move objects to target CENTRES (engine frame + the anchor shift). Moves only; one GH_PivotAction
@@ -839,8 +987,7 @@ namespace Dwight.Data
         var srcOwner = srcOwnerByGuid[srcGuid];
         try
         {
-          var srcName = string.IsNullOrWhiteSpace(srcParam.NickName) ? (srcParam.Name ?? "out") : srcParam.NickName;
-          var nick = Truncate(srcName, 24);
+          var nick = BoundaryName(srcParam, srcOwner);
           var basePt = srcOwner?.Attributes?.Pivot ?? new PointF(0, 0);
 
           // ONE shared output param on the source's group. (AddObject leaves a fresh param's Bounds at the
@@ -898,6 +1045,24 @@ namespace Dwight.Data
     /// (no component overlap). Centred on the body's vertical midpoint, ordered by the params' engine y so the
     /// reading order is preserved. This presents every group as [inputs] -> logic -> [outputs] regardless of
     /// where the internal consumer/source sits. Body bounds use the REAL members' measured sizes.</summary>
+    /// <summary>The arrangement switcher on a Tidy I/O result: snap its input params to their group's left edge and its
+    /// output params to the right edge, as the first apply did. Params are known by guid (ids change between flips).</summary>
+    internal static void SnapTidyParams(Dwight.Layout.ClusterLayout.Result layout, IReadOnlyDictionary<int, int> macro,
+      IReadOnlyList<Dwight.Layout.LayoutNode> nodes, ISet<Guid> inputs, ISet<Guid> outputs)
+    {
+      var size = nodes.ToDictionary(n => n.Id, n => (n.Width, n.Height));
+      var pIns = new List<(int id, int cluster)>();
+      var pOuts = new List<(int id, int cluster)>();
+      foreach (var n in nodes)
+      {
+        if (!macro.TryGetValue(n.Id, out var c)) continue;
+        if (inputs.Contains(n.Key)) pIns.Add((n.Id, c));
+        else if (outputs.Contains(n.Key)) pOuts.Add((n.Id, c));
+      }
+      if (pIns.Count + pOuts.Count > 0)
+        SnapParamsToEdges(layout, macro.ToDictionary(kv => kv.Key, kv => kv.Value), size, pIns, pOuts);
+    }
+
     private static void SnapParamsToEdges(Dwight.Layout.ClusterLayout.Result layout, Dictionary<int, int> augMacro,
       Dictionary<int, (double w, double h)> size, List<(int id, int cluster)> pIns, List<(int id, int cluster)> pOuts)
     {
@@ -1010,6 +1175,99 @@ namespace Dwight.Data
     }
 
     private const double BoundaryParamW = 50, BoundaryParamH = 24;
+
+    /// <summary>What Tidy I/O hands back for the arrangement switcher: every laid-out object's group (components and
+    /// the new params), which params are inputs and which outputs, and where each centre went.</summary>
+    internal sealed class TidyIoResult
+    {
+      public readonly Dictionary<Guid, int> GuidToCluster = new Dictionary<Guid, int>();
+      public readonly HashSet<Guid> Inputs = new HashSet<Guid>();
+      public readonly HashSet<Guid> Outputs = new HashSet<Guid>();
+      public readonly Dictionary<Guid, Dwight.Layout.PointD> Centres = new Dictionary<Guid, Dwight.Layout.PointD>();
+    }
+
+    /// <summary>Tidy I/O's input groups (cyan) and output groups (blue): one of each per Reorganise group that has such
+    /// params, inside its group, so a zoomed-out canvas shows each module's inputs and outputs at a glance.</summary>
+    internal static readonly Color InputsColour = Color.FromArgb(110, 70, 210, 235);
+    internal static readonly Color OutputsColour = Color.FromArgb(110, 60, 120, 235);
+
+    private static int AddIoGroups(GH_Document d, IReadOnlyDictionary<int, Guid> idToGuid,
+      List<(int id, int cluster)> pIns, List<(int id, int cluster)> pOuts, List<IGH_UndoAction> actions, List<GH_Group> madeSink = null)
+    {
+      var made = 0;
+      foreach (var (list, name, colour) in new[] { (pIns, "Inputs", InputsColour), (pOuts, "Outputs", OutputsColour) })
+        foreach (var byCluster in list.GroupBy(p => p.cluster).OrderBy(g => g.Key))
+        {
+          var members = byCluster.Select(p => idToGuid.TryGetValue(p.id, out var g) ? g : Guid.Empty)
+            .Where(g => g != Guid.Empty && d.FindObject(g, true) != null).ToList();
+          if (members.Count == 0) continue;
+          try
+          {
+            var group = new GH_Group { NickName = name, Colour = colour };
+            foreach (var g in members) group.AddObject(g);
+            d.AddObject(group, false, d.Objects.Count);
+            actions.Add(new GH_AddObjectAction(group));
+            madeSink?.Add(group);
+            made++;
+          }
+          catch { /* a group that cannot be made leaves its params ungrouped; the rest still applies */ }
+        }
+      return made;
+    }
+
+    /// <summary>A boundary param's name: what it carries and where from, e.g. "Divide Points" for Divide Curve's
+    /// Points output, or a standalone param's own name. Short enough to read on the canvas.</summary>
+    private static string BoundaryName(IGH_Param src, IGH_DocumentObject owner)
+    {
+      string Clean(string x) => string.IsNullOrWhiteSpace(x) ? null : x.Trim();
+      // an unnamed Relay only passes data on: name the param after what feeds it (gate 2026-12-13: 70 of 394 were "Relay").
+      // A relay the author named keeps its name, which is design intent.
+      for (var hop = 0; hop < 16 && owner is IGH_Param relay && relay.SourceCount == 1
+                        && (owner.GetType().Name == "GH_Relay" || string.Equals(owner.Name, "Relay", StringComparison.OrdinalIgnoreCase))
+                        && (Clean(owner.NickName) == null || string.Equals(owner.NickName.Trim(), "Relay", StringComparison.OrdinalIgnoreCase)); hop++)
+      {
+        var up = relay.Sources[0];
+        var upOwner = up?.Attributes?.GetTopLevel?.DocObject;
+        if (up == null || upOwner == null) break;
+        src = up; owner = upOwner;
+      }
+      var what = Clean(src?.Name) ?? Clean(src?.NickName) ?? "Data";
+      if (owner == null || ReferenceEquals(owner, src) || owner is IGH_Param)
+        return Truncate(Clean(owner?.NickName) ?? what, 28);
+      var from = Clean(owner.NickName) ?? Clean(owner.Name);
+      return Truncate(from == null || string.Equals(from, what, StringComparison.OrdinalIgnoreCase) ? what : from + " " + what, 28);
+    }
+
+    /// <summary>A just-placed param's width, estimated from its name (its bounds are not laid out yet).</summary>
+    private static double ParamWidth(GH_Document d, Guid g)
+    {
+      var nick = (d.FindObject(g, true) as IGH_Param)?.NickName ?? "";
+      return Math.Max(BoundaryParamW, 7.0 * nick.Length + 30);
+    }
+
+    /// <summary>The Flow nodes for Tidy I/O: the components with their ports, inputs and positions, and the new params
+    /// with their role (input or output of their group).</summary>
+    private static List<Dwight.Layout.FlowNode> TidyFlowNodes(DwightGraph graph, GH_Document d, HashSet<int> ids,
+      List<Dwight.Layout.LayoutNode> augNodes, Dictionary<int, int> paramRole)
+    {
+      var (reals, _) = GhLayout.BuildFlowInput(graph, d, ids);
+      var nodes = new List<Dwight.Layout.FlowNode>(reals);
+      foreach (var n in augNodes)
+        if (paramRole.TryGetValue(n.Id, out var role))
+          nodes.Add(new Dwight.Layout.FlowNode(n.Id, n.Key, n.Width, n.Height, 1, 1, false, 0, 0, role));
+      return nodes;
+    }
+
+    /// <summary>The Flow wires for Tidy I/O: the layout's wires, with port heights wherever the canvas still has them.</summary>
+    private static List<Dwight.Layout.FlowEdge> TidyFlowEdges(DwightGraph graph, GH_Document d, HashSet<int> ids,
+      List<Dwight.Layout.LayoutEdge> augEdges)
+    {
+      var (_, real) = GhLayout.BuildFlowInput(graph, d, ids);
+      var ports = new Dictionary<(int, int), Dwight.Layout.FlowEdge>();
+      foreach (var e in real) if (!ports.ContainsKey((e.FromId, e.ToId))) ports[(e.FromId, e.ToId)] = e;
+      return augEdges.Select(e => ports.TryGetValue((e.FromId, e.ToId), out var p) ? p : new Dwight.Layout.FlowEdge(e.FromId, e.ToId)).ToList();
+    }
+
     private const double BoundarySideBand = 90;   // mirrors LayoutOptions.SideBand - the scribble-width clamp (WP-4.7)
 
     /// <summary>id -> guid for a set of graph nodes (the laid-out reals).</summary>

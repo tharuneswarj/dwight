@@ -298,6 +298,13 @@ namespace Dwight.Session
     /// <summary>A history row is being recorded: does it write its run's line? Yes, unless the line is already written.</summary>
     public static bool RecordWritesLine(StoredSpend s, bool spendLedgered) => s != null && !spendLedgered;
 
+    /// <summary>Brief FY and GS: the cost text of a run on the user's own Claude Code or Codex. Such a run is not a paid call and writes no ledger line (ADR-110 point 5).</summary>
+    public const string ClaudePlanCostText = "on your Claude plan";
+    public const string ChatGptPlanCostText = "on your ChatGPT plan";
+
+    /// <summary>Did this spend come from a run on the user's own plan (Claude Code or Codex)? Rhino check of 17 Dec: only Claude Code's text was known, so every Codex verb run wrote a line.</summary>
+    public static bool OnUsersPlan(StoredSpend s) => s != null && (s.CostText == ClaudePlanCostText || s.CostText == ChatGptPlanCostText);
+
     /// <summary>The spend a run keeps from a call it carries on after (Reorganise's labelling): what the call used, if it
     /// worked or was billed anyway. A failed call with no usage keeps none, so its row stays empty and writes no line.</summary>
     public static StoredSpend KeptSpend(bool callOk, StoredSpend used) => callOk || HasUsage(used) ? used : null;
@@ -409,7 +416,30 @@ namespace Dwight.Session
       {
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        File.AppendAllText(path, text, new UTF8Encoding(false));
+        AppendAcrossProcesses(path, new UTF8Encoding(false).GetBytes(text));
+      }
+    }
+
+    /// <summary>
+    /// Rhino 7 port, phase 2: Rhino 7 and Rhino 8 can be open together and share this file. The line is written through a
+    /// handle that lets no other writer in (FileShare.Read), so two processes cannot interleave inside one line; a writer
+    /// that finds the file held waits briefly and tries again, and only after about two seconds does the failure reach the
+    /// caller, which already decides what a failed append costs.
+    /// </summary>
+    internal static void AppendAcrossProcesses(string path, byte[] bytes)
+    {
+      for (var attempt = 0; ; attempt++)
+      {
+        try
+        {
+          using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
+            fs.Write(bytes, 0, bytes.Length);
+          return;
+        }
+        catch (IOException) when (attempt < 40 && File.Exists(path))
+        {
+          System.Threading.Thread.Sleep(50);
+        }
       }
     }
 

@@ -312,7 +312,7 @@ namespace Dwight.Agent
             ("min", Sch.Num()),
             ("max", Sch.Num()),
             ("value", Sch.Num()),
-            ("rounding", Sch.Enum(null, "float", "integer", "even", "odd")),
+            ("rounding", Sch.Enum("Omit to keep the slider's current rounding.", "float", "integer", "even", "odd")),
             ("text", Sch.Str()))))),
           "kind", "why"),
         Description =

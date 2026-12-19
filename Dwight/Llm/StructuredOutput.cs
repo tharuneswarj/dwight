@@ -42,6 +42,18 @@ namespace Dwight.Llm
 
   internal static class StructuredOutput
   {
+    /// <summary>Brief GO/GP: the verbs' slice of memory (the first lines of user.md), set by the plugin at load; empty when memory is off.
+    /// Null in the test projects, where nothing is added.</summary>
+    public static System.Func<string> VerbMemory { get; set; }
+
+    /// <summary>The system text with the verbs' slice of memory after it, when there is one. Never throws.</summary>
+    public static string WithVerbMemory(string system)
+    {
+      string slice = null;
+      try { slice = VerbMemory?.Invoke(); } catch { }
+      return string.IsNullOrEmpty(slice) ? system : (system ?? "") + "\n\n" + slice;
+    }
+
     /// <summary>The validated structured result: the JSON object string, the aggregated usage, and (on
     /// failure after the single repair) the reason.</summary>
     internal sealed class Result
@@ -108,7 +120,7 @@ namespace Dwight.Llm
         // strict json_schema / response-schema / format / prompt-injected) and exposes the result the same way.
         var response = provider.Send(new LlmRequest
         {
-          System = system,
+          System = WithVerbMemory(system),
           Messages = messages,
           StructuredName = toolName,
           StructuredDescription = toolDescription,

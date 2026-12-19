@@ -375,7 +375,7 @@ namespace Dwight.Agent.Tests
       Assert.True(door > 0 && door < fallThrough, "kb_lookup must leave InvokeAsync before the synchronous dispatch");
       Assert.Contains("GhKbPorts.Run(doc, args, step => step(), r => answer = r);", tools);
 
-      Assert.Contains("Ui(() => AgentTools.InvokeAsync(call.ToolName, call.ToolInputJson, req.Scope, json =>", Repo("Dwight", "Agent", "AgentLoop.cs"));
+      Assert.Contains("Ui(() => AgentTools.InvokeAsync(call.ToolName, call.ToolInputJson, req.Scope, reported, req));", Repo("Dwight", "Agent", "AgentLoop.cs"));
     }
 
     /// <summary>The core has no static state to go stale: the only statics are its constants and pure functions.</summary>

@@ -15,7 +15,7 @@ namespace Dwight.Agent.Tests
   {
     private static string Html => Read("Dwight", "Resources", "settings.html");
 
-    private static readonly string[] Groups = { "Connection", "Model", "Explain", "Build", "Reorganise", "Notes", "You", "Usage", "About" };
+    private static readonly string[] Groups = { "Connection", "Model", "MCP", "Explain", "Build", "Reorganise", "Notes", "Memory", "You", "Usage", "About" };
 
     [Fact]
     public void The_groups_are_in_the_order_a_user_comes_for_them_on_the_rail_and_in_the_page()
@@ -30,32 +30,53 @@ namespace Dwight.Agent.Tests
     }
 
     [Fact]
-    public void The_rail_opens_over_the_content_and_its_pin_is_a_remembered_setting()
+    public void The_sidebar_is_always_named_with_a_search_and_the_verbs_fold_under_Tools()
     {
+      // Tharun, 18 Dec: "just look at Claude Desktop's settings" - names always showing, a search at the top, and Explain, Build,
+      // Reorganise and Notes in one Tools fold. The hover rail and its Keep names pin are gone.
+      var html = Html;
       var css = Read("Dwight", "Resources", "dwight-components.css");
-      Assert.Contains(".railin{position:absolute;", css);   // over the content, so nothing jumps
-      Assert.Contains(".railin:hover,.railin:has(:focus-visible){width:var(--rail-open)", css);
-      Assert.Contains(".railin:hover{transition:width var(--dur-fast) var(--ease-out) var(--dur-base)}", css);   // a short delay in, none out
-      Assert.Contains(".railslot.pinned{width:var(--rail-open)}", css);   // pinned, it pushes the content aside
-      Assert.Contains(">Keep names</span>", Html);
-      var panel = Read("Dwight", "UI", "DwightSettingsPanel.cs");
-      Assert.Contains("[\"railPinned\"] = s.SettingsRailPinned,", panel);
-      Assert.Contains("st.SettingsRailPinned = v == \"on\"; st.Save();", panel);
-      Assert.Contains("public bool SettingsRailPinned { get; set; }", Read("Dwight", "Config", "DwightSettings.cs"));
+      Assert.Contains(".side{flex:none;", css);
+      Assert.DoesNotContain(".railin", css);
+      Assert.DoesNotContain("Keep names", html);
+      Assert.DoesNotContain("railpin", html);
+      Assert.DoesNotContain("railpin:", Read("Dwight", "UI", "DwightSettingsPanel.cs"));
+      Assert.Contains("id=\"search\" type=\"search\"", html);
+      Assert.Contains("function dwightSearch(q){", html);
+      var tools = Between(html, "<div class=\"railsub\" id=\"toolslist\">", "</div>");
+      foreach (var g in new[] { "Explain", "Build", "Reorganise", "Notes" }) Assert.Contains("data-g=\"" + g + "\" data-in=\"Tools\"", tools);
+      Assert.Contains("id=\"toolsfold\" aria-expanded=\"true\"", html);
     }
 
     [Fact]
-    public void No_info_icon_is_left_because_each_explanation_sits_where_it_is_needed()
+    public void Memory_has_its_own_page_that_shows_what_Dwight_knows()
     {
       var html = Html;
-      Assert.DoesNotContain("infobtn", html);
-      Assert.DoesNotContain("toggleHint", html);
-      Assert.DoesNotContain("collapsible", html);
-      Assert.DoesNotContain("infobtn", Read("Dwight", "Resources", "dwight-components.css"));
+      var memory = Between(html, "data-pane=\"Memory\"", "data-pane=\"You\"");
+      Assert.Contains("<label>Projects (preview)</label>", memory);
+      Assert.Contains("<label>What Dwight knows</label>", memory);
+      Assert.Contains("li.textContent=l;", html);   // the file's lines go in as text, never markup
+      Assert.DoesNotContain("Projects (preview)", Between(html, "data-pane=\"You\"", "data-pane=\"Usage\""));
+      Assert.Contains("dwightSettingsGo('Memory')", Read("Dwight", "UI", "DwightSettingsPanel.cs"));
     }
 
     [Fact]
-    public void On_or_off_is_a_real_switch_whose_sentence_shows_when_it_is_on()
+    public void Each_explanation_folds_behind_a_subtle_info_icon()
+    {
+      // Reversed on Tharun's word of 17 Dec 2026 (streamline thread): the earlier audit took every info icon out and
+      // showed each sentence in place; he wants Settings uncluttered, every explanation behind a small, quiet icon.
+      var html = Html;
+      Assert.Contains("function infoFold(h,at,i)", html);
+      Assert.Contains("document.querySelectorAll('.field > .hint:not([id]):not(.swsent), .field > .hint.swsent')", html);   // a switch's sentence too (Tharun, 18 Dec)
+      Assert.Contains("document.querySelectorAll('.pane > .hint:not([id]), #hint-chatdefaults')", html);
+      Assert.Contains("b.setAttribute('aria-expanded','false')", html);
+      Assert.Contains(".infobtn{", html);
+      Assert.DoesNotContain("toggleHint", html);
+      Assert.DoesNotContain("collapsible", html);
+    }
+
+    [Fact]
+    public void On_or_off_is_a_real_switch_whose_sentence_sits_behind_its_info_icon()
     {
       var html = Html;
       foreach (var id in new[] { "fullcontrol", "websearch" })
@@ -63,7 +84,7 @@ namespace Dwight.Agent.Tests
         Assert.Contains("<button class=\"sw\" id=\"" + id + "\" role=\"switch\"", html);
         Assert.Contains("id=\"hint-" + id + "\" hidden>", html);
       }
-      Assert.Contains("document.getElementById(sentence).hidden=!on;", html);
+      Assert.DoesNotContain("document.getElementById(sentence).hidden=!on;", html);   // Tharun, 18 Dec: the warning no longer opens by itself when the switch is on
       Assert.Contains(".sw{", Read("Dwight", "Resources", "dwight-components.css"));
       Assert.Contains("border-radius:var(--radius-switch)", Read("Dwight", "Resources", "dwight-components.css"));   // Tharun's pick: round
     }
@@ -352,6 +373,7 @@ namespace Dwight.Agent.Tests
     public void The_tours_add_your_key_lands_on_the_field_it_names()
     {
       Assert.Contains("if (cmd == \"settings\") { Close(); DwightCanvasPopup.Safe(() => DwightSettingsPanel.OpenAtKey());", Read("Dwight", "UI", "FirstRunTour.cs"));
+      // Brief GR: the key has one home again (Connection); on Claude Code it hides, and nothing asks for it.
       Assert.Contains("function dwightOpenKey(){ dwightSettingsGo('Connection'); showKeyInput(true); }", Html);
       var panel = Read("Dwight", "UI", "DwightSettingsPanel.cs");
       Assert.Contains("if (_keyOnLoad) { _keyOnLoad = false; Run(\"dwightOpenKey()\"); }", panel);

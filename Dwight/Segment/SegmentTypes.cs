@@ -88,6 +88,9 @@ namespace Dwight.Segment
     /// group than to its own moves to the group it is actually wired into. Connection strength is primary
     /// (topological, scatter-proof); geometric distance only corroborates a tie.</summary>
     public bool CleanupEnabled = true;
+    /// <summary>Reorganise rework Part A: split groups that sit on a cycle of the group graph so every wire
+    /// between groups can run left to right (see <see cref="AcyclicGroups"/>). Off only to measure the before.</summary>
+    public bool AcyclicGroupsEnabled = true;
     public int CleanupPasses = 2;
     /// <summary>The wire-length bonus: a long drawn wire on the author's real layout is a "reaching to another
     /// unit" signal, so it weakly lowers an edge's weight (Stage 2) and breaks cleanup ties. LOW weight, never
@@ -135,5 +138,6 @@ namespace Dwight.Segment
     public int WeakComponents;     // weakly-connected components of the spine (the floor on group count)
     public int RigidRegions;       // oversized rigid groups Stage 1 left (candidates for Stage 2)
     public int RigidSubdivided;    // of those, how many Stage 2 actually split
+    public int GroupsSplitForFlow; // Part A: groups split so the group graph is acyclic (0 on a well-formed partition)
   }
 }

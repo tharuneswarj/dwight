@@ -51,7 +51,7 @@ namespace Dwight.Labelling
     {
       var canonical = string.Join("|", contentTokens.OrderBy(t => t, StringComparer.Ordinal));
       using (var sha = SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical)));
+        return Hex.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical)));
     }
 
     public static bool TryGet(string hash, out string label)

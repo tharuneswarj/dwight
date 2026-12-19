@@ -122,7 +122,8 @@ namespace Dwight.UI
     /// which is why the shell can render it directly.
     /// </summary>
     public static string InitJson(IReadOnlyList<DwightVerbs.Verb> verbs, string chord, bool needsKey, string docsUrl, string keysUrl,
-                                  ConsentPicture consent = null)
+                                  ConsentPicture consent = null, string engine = null,
+                                  bool foundClaude = false, bool foundCodex = false, JsonObject foundMcp = null)
     {
       var list = new JsonArray();
       foreach (var v in verbs ?? Array.Empty<DwightVerbs.Verb>())
@@ -136,6 +137,12 @@ namespace Dwight.UI
         ["verbs"] = list,
         ["chord"] = chord ?? "",
         ["needsKey"] = needsKey,
+        // The last step's Run on choice starts at what Settings holds (streamline redesign, 17 Dec).
+        ["engine"] = engine == "claudecode" || engine == "codex" ? engine : "apikey",
+        // Brief GS (Tharun, 17 Dec): which of the two are installed on this PC, read from the file system only, so the Set up step
+        // can mark them and suggest one. Sign-in is not read here: that starts a process, and the tour opens at once.
+        ["found"] = new JsonObject { ["claudecode"] = foundClaude, ["codex"] = foundCodex },
+        ["foundMcp"] = foundMcp ?? new JsonObject(),   // the MCP apps on this PC, for the MCP line
         ["docs"] = docsUrl ?? "",
         ["keys"] = keysUrl ?? "",
         ["trust"] = trust,
@@ -171,8 +178,10 @@ namespace Dwight.UI
       // every verb; the card promise holds in the chat, and says so.
       sb.AppendLine("  In the chat, nothing changes your canvas without a card naming what it will do.");
       sb.AppendLine("  Dwight checks what it builds, and Ctrl-Z undoes it. Full control, off by default, is the one exception.");
+      sb.AppendLine("  Run on: your own API key (or a local Ollama), or your own installed Claude Code or Codex. Dwight > Settings > Connection.");
+      sb.AppendLine("  MCP mode, off until you turn it on, lets Claude Desktop, the Claude Code CLI or the Codex CLI work on your canvas: Dwight > Settings > MCP.");
       if (needsKey)
-        sb.AppendLine("  Dwight needs an API key before it can answer anything: Dwight > Settings.");
+        sb.AppendLine("  With Run on set to API key, Dwight needs an API key before it can answer anything: Dwight > Settings.");
       return sb.ToString();
     }
   }

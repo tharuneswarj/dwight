@@ -69,7 +69,7 @@ namespace Dwight.Agent
       }
 
       using (var sha = System.Security.Cryptography.SHA256.Create())
-        return (fingerprint ?? "") + "|" + Convert.ToHexString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(places.ToString())));
+        return (fingerprint ?? "") + "|" + Hex.ToHexString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(places.ToString())));
     }
   }
 

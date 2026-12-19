@@ -235,7 +235,7 @@ namespace Dwight.Agent
       if (n.Cluster == null)
         return ToolResult.Fail(ToolErrors.PreconditionRefused,
           "Component " + n.Id + " (" + n.Type + ") is not a cluster, so there is nothing inside it to read. " +
-          "get_component tells you what it holds.",
+          "Read the component itself (get_component, or gh_read_document with its id) for what it holds.",
           new JsonObject { ["id"] = n.Id, ["type"] = n.Type });
 
       var result = new JsonObject { ["id"] = n.Id, ["nick"] = n.Nick };
@@ -413,7 +413,7 @@ namespace Dwight.Agent
       foreach (var e in snap.Edges) tokens.Add("e:" + e.FromNode + ">" + e.ToNode + ":" + e.ToParam);
       tokens.Sort(StringComparer.Ordinal);
       using (var sha = System.Security.Cryptography.SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(
+        return Hex.ToHexString(sha.ComputeHash(
           System.Text.Encoding.UTF8.GetBytes(string.Join("|", tokens))));
     }
 

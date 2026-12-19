@@ -69,6 +69,12 @@ namespace Dwight.Layout
     /// <summary>Flow layers become columns on a regular pitch; same-layer clusters stack vertically within
     /// their column. Maximum air and scanability - the poster read.</summary>
     Grid,
+    /// <summary>Reorganise rework Part B: one global, port-aware layered layout (<see cref="FlowLayout"/>) in which
+    /// groups are horizontal bands. Every wire runs left to right on any grouping, no group box overlaps another,
+    /// inputs sit in their group's left column, and the vertical order starts from the author's layout. The
+    /// default from 12 December 2026 (Tharun's "proceed", design reorganise-layout-rework-design-2026-12-12.md).
+    /// Appended last so the existing values keep their numbers.</summary>
+    Flow,
   }
 
   /// <summary>A wire-fade recommendation: which edge, what display, and the resolved length (px).</summary>
@@ -115,6 +121,12 @@ namespace Dwight.Layout
     /// <summary>The cluster-arrangement mode (Phase 7 WP-1). Only the nested cluster layout's arrangement stage
     /// reads this; Compact reproduces today's forest-packed behaviour exactly.</summary>
     public ArrangementMode Arrangement = ArrangementMode.Compact;
+    /// <summary>Flow only: input widgets (sliders, toggles, value lists, unfed panels) line up in one column at the
+    /// left of their group, instead of each sitting just before what it feeds.</summary>
+    public bool InputsColumn = true;
+    /// <summary>Flow only, Tidy I/O: each group is one stage on its own columns, boundary input params in its first
+    /// column and boundary output params in its last (FlowNode.Role), every group right of what feeds it.</summary>
+    public bool StagedGroups;
 
     public static LayoutOptions Default => new LayoutOptions();
   }

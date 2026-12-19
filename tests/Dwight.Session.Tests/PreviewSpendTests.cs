@@ -529,7 +529,7 @@ namespace Dwight.Session.Tests
       var reorganise = Method(Actions, "private static void RunReorganise(");
       InOrder(reorganise, "ClusterLabeller.Label(graph, macro, NewProvider(model), cancel)",
         "spend = SpendLedgerCore.KeptSpend(res.Ok, SpendOf(model, res.Usage, sw.Elapsed, chars: sent));", "ctx.Spend = spend;", "Ui(() => LedgerRun(ctx));",
-        "ClusterLayout.Layout(lnodes, ledges", "if (!DwightSession.IsCurrent(gen)) { DwightSession.Done(gen); return; }",
+        "ArrangeLayout(arrangement, lnodes, ledges", "if (!DwightSession.IsCurrent(gen)) { DwightSession.Done(gen); return; }",
         "ApplyReorganiseAndRender(ctx, gen, popup, subtitle, cost, spend, arrangeState");
       // Brief DL: 2, the second being the labelling's cancellation, which writes the estimate of a request that went out and was stopped.
       Assert.Equal(2, Count(reorganise, "LedgerRun(ctx)"));

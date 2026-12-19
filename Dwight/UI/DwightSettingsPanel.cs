@@ -24,6 +24,7 @@ namespace Dwight.UI
     private readonly List<string> _pending = new List<string>();
     private bool _loaded;
     private bool _usageOnLoad;
+    private bool _memoryOnLoad;   // Brief GP
     private bool _keyOnLoad;
 
     /// <summary>Brief BI: Settings, opened at Usage with its totals read. What a click on the chat's cost does.</summary>
@@ -38,6 +39,27 @@ namespace Dwight.UI
       catch { }
     }
 
+    /// <summary>Brief GP: Settings, opened on Memory (its own page since 18 Dec). The chat's "Manage projects" comes here until the project page lands.</summary>
+    public static void OpenAtMemory()
+    {
+      Open();
+      try { if (_current != null) { if (_current._loaded) _current.Run("dwightSettingsGo('Memory')"); else _current._memoryOnLoad = true; } }
+      catch { }
+    }
+
+    /// <summary>Brief GP: a memory file in the person's own editor (made empty first so the editor opens on something).</summary>
+    public static bool OpenFile(string file)
+    {
+      try
+      {
+        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
+        if (!System.IO.File.Exists(file)) System.IO.File.WriteAllText(file, "");
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true });
+        return true;
+      }
+      catch { return false; }
+    }
+
     /// <summary>Brief BO: Settings, opened on Connection with the key field showing. What the tour's "Add your API key" does: it is what that user came for.</summary>
     public static void OpenAtKey()
     {
@@ -47,6 +69,13 @@ namespace Dwight.UI
         if (_current != null) { if (_current._loaded) _current.Run("dwightOpenKey()"); else _current._keyOnLoad = true; }
       }
       catch { }
+    }
+
+    /// <summary>Settings, opened on one group of the rail (the MCP menu's "MCP settings..." opens it on MCP).</summary>
+    public static void OpenAt(string group)
+    {
+      Open();
+      try { _current?.Run("dwightSettingsGo(" + Js(group) + ")"); } catch { }
     }
 
     public static void Open()
@@ -76,7 +105,7 @@ namespace Dwight.UI
         throw new InvalidOperationException("WebView2 runtime is not available");
 
       WindowStyle = WindowStyle.None; ShowInTaskbar = false; Topmost = false; Resizable = false;
-      ClientSize = new Size(460, 540);
+      ClientSize = new Size(620, 560);   // Tharun, 18 Dec: room for a named sidebar beside the page
       BackgroundColor = DwightTheme.Current() == "dark" ? Brand.Dark : Brand.White;
 
       WebViewSupport.ForceWebView2();
@@ -90,7 +119,7 @@ namespace Dwight.UI
         _pending.Clear();
         PushInit();
       };
-      _web.MessageReceived += (s, e) => Handle(e.Message);
+      WebViewSupport.OnMessage(_web, Handle);
       _web.DocumentTitleChanged += (s, e) => { var t = e.Title; if (!string.IsNullOrEmpty(t) && t.StartsWith("dwight:", StringComparison.Ordinal)) Handle(t.Substring(7)); };
       Content = _web;
 
@@ -144,15 +173,26 @@ namespace Dwight.UI
         ["needsKey"] = DwightConfig.ProviderNeedsKey(s.EffectiveProvider),
         ["hasKey"] = HasKey(s.EffectiveProvider),
         ["name"] = s.UserName,
+        ["engine"] = Dwight.ClaudeCode.ClaudeCodeMode.Normalise(s.Engine),
+        ["ccState"] = CcState(Dwight.ClaudeCode.ClaudeCodeMode.Last.State),
+        ["ccSentence"] = Dwight.ClaudeCode.ClaudeCodeMode.Last.Sentence,
+        ["ccOwnClaudeMd"] = s.ClaudeCodeUseMyClaudeMd,   // Brief GM
+        ["cxState"] = CcState(Dwight.Codex.CodexMode.Last.State),   // Brief GS: the Codex row
+        ["cxSentence"] = Dwight.Codex.CodexMode.Last.Sentence,
+        ["cxModels"] = CodexModels(Dwight.Codex.CodexMode.Last),
+        ["cxModel"] = s.CodexModel ?? "",
+        ["mcp"] = Dwight.Mcp.McpHost.StatusJson(),   // streamline redesign: the MCP page
         ["wires"] = s.ReorganiseWireDisplay,
         ["arrangement"] = s.ReorganiseArrangement,
+        ["inputsColumn"] = s.ReorganiseInputsColumn ? "on" : "off",
         ["buildStyle"] = Dwight.Agent.BuildStyle.Normalise(s.BuildStyle),
         ["approvalMode"] = Dwight.Agent.ApprovalMode.Normalise(s.ApprovalMode),
         ["fullControl"] = s.FullControl,
+        ["projectsPreview"] = Dwight.Memory.MemoryHost.On,   // Brief GP: what is in force, the setting or the gate's variable, so the page never says off while memory is on
+        ["memory"] = MemoryList(),
         ["showNotes"] = s.ShowNotes,
         ["stepsPerTurn"] = Dwight.Agent.ChatSteps.Clamp(s.StepsPerTurn),
         ["askOverCents"] = Math.Max(0, s.AskBeforeRunOverCents),
-        ["railPinned"] = s.SettingsRailPinned,
         ["webSearch"] = s.WebSearchEnabled,
         ["walkDim"] = s.WalkDim,
         ["localBadge"] = Dwight.Agent.LocalBadge.Text(s.IsLocal, s.WebSearchEnabled),
@@ -165,10 +205,15 @@ namespace Dwight.UI
         ["build"] = DwightFeedbackPanel.ThisBuild,
       };
       Run($"dwightSettingsInit({Js(init.ToJsonString())})");
+      // Brief FY: in Claude Code mode a first look at Settings checks Claude Code, so the row says what is true now.
+      // 17 Dec: checked every time Settings opens, so a sign-in finished elsewhere (a terminal, Claude Desktop) shows at once.
+      if (Dwight.ClaudeCode.ClaudeCodeMode.On) CheckClaude();
+      if (Dwight.Codex.CodexMode.On) CheckCodex();   // Brief GS
       // Phase 9: the "What Dwight sends" block renders from the payload contract, the one source both the
       // in-product statement and the public page draw on - held to the code by PayloadContractTests.
       Run($"dwightSetSends({Js(Dwight.Data.PayloadContract.SettingsHtml())})");
       if (_usageOnLoad) { _usageOnLoad = false; Run("dwightOpenUsage()"); }
+      if (_memoryOnLoad) { _memoryOnLoad = false; Run("dwightSettingsGo('Memory')"); }
       if (_keyOnLoad) { _keyOnLoad = false; Run("dwightOpenKey()"); }
       // Brief BC: Usage is closed by default and reads the ledger when it is opened (usage:open), not when Settings opens.
     }
@@ -219,6 +264,81 @@ namespace Dwight.UI
       catch { }
     }
 
+    /// <summary>Brief GP: the memory files Settings lists. Never throws: a failure lists nothing.</summary>
+    private static JsonArray MemoryList()
+    {
+      try { return Dwight.Memory.MemoryOverview.Json(Dwight.Memory.MemoryOverview.List(Dwight.Memory.MemoryHost.BaseDir)); } catch { return new JsonArray(); }
+    }
+
+    /// <summary>Brief FY: the state word the page reads.</summary>
+    private static string CcState(Dwight.ClaudeCode.ClaudeState st)
+    {
+      switch (st)
+      {
+        case Dwight.ClaudeCode.ClaudeState.Ready: return "ready";
+        case Dwight.ClaudeCode.ClaudeState.SignedOut: return "signedout";
+        case Dwight.ClaudeCode.ClaudeState.Missing: return "missing";
+        case Dwight.ClaudeCode.ClaudeState.Broken: return "broken";
+        default: return "unknown";
+      }
+    }
+
+    /// <summary>Brief FY: run the check off the UI thread and show what it says.</summary>
+    private void CheckClaude()
+    {
+      var engine = Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine);
+      Run($"dwightClaude({Js(engine)},{Js("checking")},{Js("Checking Claude Code…")})");
+      Dwight.ClaudeCode.ClaudeCodeMode.CheckAsync().ContinueWith(t =>
+      {
+        try
+        {
+          var st = t.Result;
+          ShowClaude(engine, st);
+        }
+        catch { }
+      });
+    }
+
+    /// <summary>Brief GS: the Codex check, off the UI thread: who is signed in, and Codex's own model list for the model pick.</summary>
+    private void CheckCodex()
+    {
+      var engine = Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine);
+      Run($"dwightCodex({Js(engine)},{Js("checking")},{Js("Checking Codex…")})");
+      Dwight.Codex.CodexMode.CheckAsync().ContinueWith(t => { try { ShowCodex(engine, t.Result); } catch { } });
+    }
+
+    private void ShowCodex(string engine, Dwight.Codex.CodexMode.Status st)
+    {
+      var models = CodexModels(st).ToJsonString();
+      var chosen = DwightSettings.Current.CodexModel ?? "";
+      Application.Instance.AsyncInvoke(() => { try { Run($"dwightCodex({Js(engine)},{Js(CcState(st.State))},{Js(st.Sentence ?? "")},{Js(models)},{Js(chosen)})"); } catch { } });
+    }
+
+    private void OnCodexSignedIn(Dwight.Codex.CodexMode.Status st)
+    {
+      try { ShowCodex(Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine), st); } catch { }
+    }
+
+    private static JsonArray CodexModels(Dwight.Codex.CodexMode.Status st)
+    {
+      var arr = new JsonArray();
+      foreach (var m in st?.Models ?? new System.Collections.Generic.List<Dwight.Codex.CodexProtocol.Model>())
+        arr.Add(new JsonObject { ["id"] = m.Id, ["name"] = m.IsDefault ? m.Name + " (Codex's default)" : m.Name });
+      return arr;
+    }
+
+    /// <summary>Put a check's result on the page: Ready reads "Signed in as &lt;account&gt;".</summary>
+    private void ShowClaude(string engine, Dwight.ClaudeCode.ClaudeAuth.Status st)
+    {
+      var line = st.State == Dwight.ClaudeCode.ClaudeState.Ready ? st.SignedInLine() : (st.Sentence ?? "");
+      Application.Instance.AsyncInvoke(() => { try { Run($"dwightClaude({Js(engine)},{Js(CcState(st.State))},{Js(line)})"); } catch { } });
+    }
+
+    private void OnClaudeSignedIn(Dwight.ClaudeCode.ClaudeAuth.Status st)
+    {
+      try { ShowClaude(Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine), st); } catch { }
+    }
+
     private static bool HasKey(string provider) { try { return LlmProviders.HasKey(provider); } catch { return false; } }
     private static double Cents(ModelInfo m) => (4000 / 1_000_000.0 * m.InputPerMTok + 500 / 1_000_000.0 * m.OutputPerMTok) * 100.0;
 
@@ -239,6 +359,24 @@ namespace Dwight.UI
       return arr;
     }
 
+    private void HandleMcp(string c)
+    {
+      string said = null;
+      if (c == "mode:on") said = Dwight.Mcp.McpHost.SetMode(true);
+      else if (c == "mode:off") said = Dwight.Mcp.McpHost.SetMode(false);
+      else if (c == "connect:desktop") said = Dwight.Mcp.McpHost.ConnectDesktop().Message;
+      else if (c == "connect:claudecode") said = Dwight.Mcp.McpHost.ConnectClaudeCode();
+      else if (c == "connect:codex") said = Dwight.Mcp.McpHost.ConnectCodex();
+      // Tharun, 18 Dec: a connected app's button reads Disconnect.
+      else if (c == "disconnect:desktop") said = Dwight.Mcp.McpHost.DisconnectDesktop();
+      else if (c == "disconnect:claudecode") said = Dwight.Mcp.McpHost.DisconnectClaudeCode();
+      else if (c == "disconnect:codex") said = Dwight.Mcp.McpHost.DisconnectCodex();
+      else if (c == "copy") said = Dwight.Mcp.McpHost.CopyConnectCommand();
+      else if (c == "newtoken") said = Dwight.Mcp.McpHost.NewToken();
+      Run($"dwightMcp({Js(Dwight.Mcp.McpHost.StatusJson().ToJsonString())})");
+      if (said != null) Run($"dwightMcpSaid({Js(said)})");   // Tharun, 18 Dec: under the rows, whole, not cut off in the footer
+    }
+
     private void Handle(string cmd)
     {
       var app = Application.Instance;
@@ -257,6 +395,50 @@ namespace Dwight.UI
           if (cmd == "usage:folder") { OpenLedgerFolder(); return; }
           if (cmd.StartsWith("theme:", StringComparison.Ordinal)) { DwightTheme.Set(cmd.Substring(6)); return; }
           if (cmd.StartsWith("name:", StringComparison.Ordinal)) { var st = DwightSettings.Current; st.UserName = cmd.Substring(5); st.Save(); return; }
+          if (cmd.StartsWith("engine:", StringComparison.Ordinal))
+          {
+            var v = Dwight.ClaudeCode.ClaudeCodeMode.Normalise(cmd.Substring(7));
+            var st = DwightSettings.Current; st.Engine = v; st.Save();
+            if (v == Dwight.ClaudeCode.ClaudeCodeMode.ClaudeCodeEngine) CheckClaude();
+            else Dwight.ClaudeCode.ClaudeCodePool.Shutdown();   // back to the API key: no Claude Code process stays behind
+            if (v == Dwight.ClaudeCode.ClaudeCodeMode.CodexEngine) CheckCodex();
+            else Dwight.Codex.CodexHub.Shutdown();   // Brief GS: nor a Codex one
+            return;
+          }
+          if (cmd == "cc:check") { CheckClaude(); return; }
+          if (cmd == "cx:check") { CheckCodex(); return; }
+          if (cmd.StartsWith("cxmodel:", StringComparison.Ordinal))
+          {
+            // Brief GS: the next Codex thread asks for it; open Build threads start a new Codex thread with the transcript.
+            var v = cmd.Substring(8).Trim();
+            if (v.Length <= 100) { var st = DwightSettings.Current; st.CodexModel = v; st.Save(); }
+            return;
+          }
+          if (cmd == "cx:signin")
+          {
+            Dwight.Codex.CodexMode.SignedIn -= OnCodexSignedIn;
+            Dwight.Codex.CodexMode.SignedIn += OnCodexSignedIn;
+            if (!Dwight.Codex.CodexMode.OpenSignIn()) Run($"dwightSetStatus({Js(Dwight.Codex.CodexProtocol.MissingSentence)})");
+            else Run($"dwightCodex({Js(Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine))},{Js("signedout")},{Js("Finish signing in in the window that opened. This updates by itself.")})");
+            return;
+          }
+          // Streamline redesign (17 Dec): the MCP page. Each answer comes back as the page's status line and a fresh MCP state.
+          if (cmd.StartsWith("mcp:", StringComparison.Ordinal)) { HandleMcp(cmd.Substring(4)); return; }
+          if (cmd.StartsWith("ccownmd:", StringComparison.Ordinal))
+          {
+            // Brief GM: the next conversation Claude Code starts reads it; the warm ones are closed so none keeps the old environment.
+            var v = cmd.Substring(8);
+            if (v == "on" || v == "off") { var st = DwightSettings.Current; st.ClaudeCodeUseMyClaudeMd = v == "on"; st.Save(); Dwight.ClaudeCode.ClaudeCodePool.Shutdown(); }
+            return;
+          }
+          if (cmd == "cc:signin")
+          {
+            Dwight.ClaudeCode.ClaudeCodeMode.SignedIn -= OnClaudeSignedIn;
+            Dwight.ClaudeCode.ClaudeCodeMode.SignedIn += OnClaudeSignedIn;
+            if (!Dwight.ClaudeCode.ClaudeCodeMode.OpenSignIn()) Run($"dwightSetStatus({Js(Dwight.ClaudeCode.ClaudeAuth.MissingSentence)})");
+            else Run($"dwightClaude({Js(Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine))},{Js("signedout")},{Js("Finish signing in in the window that opened. This updates by itself.")})");
+            return;
+          }
           if (cmd.StartsWith("wires:", StringComparison.Ordinal))
           {
             var v = cmd.Substring(6);
@@ -266,7 +448,13 @@ namespace Dwight.UI
           if (cmd.StartsWith("arrangement:", StringComparison.Ordinal))
           {
             var v = cmd.Substring(12);
-            if (v == "compact" || v == "hchain" || v == "vertical" || v == "grid") { var st = DwightSettings.Current; st.ReorganiseArrangement = v; st.Save(); }
+            if (v == "flow" || v == "compact" || v == "hchain" || v == "vertical" || v == "grid") { var st = DwightSettings.Current; st.ReorganiseArrangement = v; st.Save(); }
+            return;
+          }
+          if (cmd.StartsWith("inputscol:", StringComparison.Ordinal))
+          {
+            var v = cmd.Substring(10);
+            if (v == "on" || v == "off") { var st = DwightSettings.Current; st.ReorganiseInputsColumn = v == "on"; st.Save(); }
             return;
           }
 
@@ -276,16 +464,109 @@ namespace Dwight.UI
             if (Dwight.Agent.BuildStyle.IsValid(v)) { var st = DwightSettings.Current; st.BuildStyle = v; st.Save(); }
             return;
           }
-          if (cmd.StartsWith("railpin:", StringComparison.Ordinal))
-          {
-            var v = cmd.Substring(8);
-            if (v == "on" || v == "off") { var st = DwightSettings.Current; st.SettingsRailPinned = v == "on"; st.Save(); }
-            return;
-          }
           if (cmd.StartsWith("shownotes:", StringComparison.Ordinal))
           {
             var v = cmd.Substring(10);
             if (v == "on" || v == "off") CanvasNotes.SetShown(v == "on");
+            return;
+          }
+          if (cmd.StartsWith("projects:", StringComparison.Ordinal))
+          {
+            var v = cmd.Substring(9);
+            if (v == "on" || v == "off") { var st = DwightSettings.Current; st.ProjectsPreview = v == "on"; st.Save(); Run($"dwightMemory({Js(MemoryList().ToJsonString())})"); }
+            return;
+          }
+          if (cmd.StartsWith("memory:open:", StringComparison.Ordinal))
+          {
+            // Brief GP: only a file MemoryOverview names; made empty first so the editor opens on something.
+            var file = Dwight.Memory.MemoryOverview.FileFor(Dwight.Memory.MemoryHost.BaseDir, cmd.Substring(12));
+            if (file != null && !OpenFile(file)) Run($"dwightSetStatus({Js("Could not open the file.")})");
+            return;
+          }
+          if (cmd.StartsWith("project:", StringComparison.Ordinal) && !cmd.StartsWith("projects:", StringComparison.Ordinal))
+          {
+            // Brief GP's project page: open, rename (a newline before the name), remove a file. Every id is checked against the store.
+            var baseDir = Dwight.Memory.MemoryHost.BaseDir;
+            if (!Dwight.Memory.MemoryHost.On) return;   // found at the 3b gate: with Projects (preview) off, no project command does anything
+            var rest = cmd.Substring(8);
+            if (rest.StartsWith("chat:new:", StringComparison.Ordinal)) { DwightScaffold.OpenProjectChat(rest.Substring(9)); return; }
+            if (rest.StartsWith("chat:open:", StringComparison.Ordinal))
+            {
+              var ids = rest.Substring(10).Split(':');
+              if (ids.Length == 2) DwightScaffold.ReopenProjectChat(ids[0], ids[1]);
+              return;
+            }
+            string id = null, note = "";
+            if (rest.StartsWith("open:", StringComparison.Ordinal)) id = rest.Substring(5);
+            else if (rest.StartsWith("memory:", StringComparison.Ordinal))
+            {
+              // Phase 15 follow-up: the per-project memory switch, "project:memory:ID:on|off".
+              var body = rest.Substring(7);
+              var c = body.LastIndexOf(':');
+              if (c > 0)
+              {
+                id = body.Substring(0, c);
+                var v = body.Substring(c + 1);
+                if (v == "on" || v == "off") Dwight.Memory.ProjectStore.SetMemoryOff(baseDir, id, v == "off");
+              }
+            }
+            else if (rest.StartsWith("rename:", StringComparison.Ordinal))
+            {
+              var body = rest.Substring(7);
+              var nl = body.IndexOf('\n');
+              if (nl > 0)
+              {
+                id = body.Substring(0, nl);
+                if (!Dwight.Memory.ProjectStore.Rename(baseDir, id, body.Substring(nl + 1))) note = "Not renamed: give a name of 1 to 80 characters that no other project uses.";
+              }
+            }
+            else if (rest.StartsWith("remove:", StringComparison.Ordinal))
+            {
+              var body = rest.Substring(7);
+              var c = body.IndexOf(':');
+              if (c > 0) { id = body.Substring(0, c); Dwight.Memory.ProjectStore.RemoveFile(baseDir, id, body.Substring(c + 1)); }
+            }
+            var page = id == null ? null : Dwight.Memory.MemoryOverview.ProjectJson(baseDir, id);
+            if (page != null)
+            {
+              page["note"] = note;
+              var chats = new JsonArray();   // Brief GP part 3b: the project's chats with no file
+              foreach (var c in Dwight.Session.CommandHistory.ProjectChats(id))
+                chats.Add(new JsonObject { ["id"] = c.Id, ["title"] = c.Title, ["when"] = c.Utc.Length >= 10 ? c.Utc.Substring(0, 10) : "" });
+              page["chats"] = chats;
+              page["newChat"] = "New project chat";
+            }
+            Run($"dwightMemory({Js(MemoryList().ToJsonString())})");   // the list first: it redraws the box the page sits in
+            if (page != null) Run($"dwightProjectPage({Js(page.ToJsonString())})");
+            return;
+          }
+          if (cmd.StartsWith("memory:edit:", StringComparison.Ordinal))
+          {
+            // Brief GP: Edit in place. The text goes to the page as data; the page puts it in a plain textarea.
+            var key = cmd.Substring(12);
+            var text = Dwight.Memory.MemoryOverview.Read(Dwight.Memory.MemoryHost.BaseDir, key);
+            if (text != null) Run($"dwightMemoryEdit({Js(key)},{Js(text)})");
+            return;
+          }
+          if (cmd.StartsWith("memory:save:", StringComparison.Ordinal))
+          {
+            // memory:save:KEY, a newline, then the text (a project's key holds a colon, so the text is split off by the newline).
+            var rest = cmd.Substring(12);
+            var nl = rest.IndexOf('\n');
+            if (nl <= 0) return;
+            string why;
+            string token = null;
+            try { token = Dwight.Mcp.McpSettings.Load(Dwight.Mcp.McpSettings.DefaultPath)?.Token; } catch { }
+            try { why = Dwight.Memory.MemoryOverview.Save(Dwight.Memory.MemoryHost.BaseDir, rest.Substring(0, nl), rest.Substring(nl + 1), token); }
+            catch { why = "Could not save the file."; }
+            Run($"dwightMemorySaved({Js(rest.Substring(0, nl))},{Js(why ?? "")})");
+            if (why == null) Run($"dwightMemory({Js(MemoryList().ToJsonString())})");
+            return;
+          }
+          if (cmd.StartsWith("memory:clear:", StringComparison.Ordinal))
+          {
+            try { Dwight.Memory.MemoryOverview.Clear(Dwight.Memory.MemoryHost.BaseDir, cmd.Substring(13)); } catch { }
+            Run($"dwightMemory({Js(MemoryList().ToJsonString())})");
             return;
           }
           if (cmd.StartsWith("fullcontrol:", StringComparison.Ordinal))

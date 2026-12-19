@@ -71,7 +71,7 @@ namespace Dwight.UI
         _pending.Clear();
         PushInit();
       };
-      _web.MessageReceived += (s, e) => Handle(e.Message);
+      WebViewSupport.OnMessage(_web, Handle);
       _web.DocumentTitleChanged += (s, e) => { var t = e.Title; if (!string.IsNullOrEmpty(t) && t.StartsWith("dwight:", StringComparison.Ordinal)) Handle(t.Substring(7)); };
       Content = _web;
 

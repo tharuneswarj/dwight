@@ -89,7 +89,7 @@ namespace Dwight.Agent
       }
 
       using (var sha = SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("|", parts))));
+        return Hex.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(string.Join("|", parts))));
     }
 
     /// <summary>Is this component still as Dwight left it? An unknown token on either side answers

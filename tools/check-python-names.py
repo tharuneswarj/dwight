@@ -153,7 +153,8 @@ def probe_selftest():
     IT DISCOVERS THE BLOCKS RATHER THAN NAMING ONE (#741). This used to point at a single hard-coded probe, so the
     second probe to carry markers would have been gated by nobody: its fenced block would sit there looking like a
     guard, running never. That is the shape every lapse in this repo has taken - an instrument that cannot express
-    its own check goes quiet rather than failing. Any tools/*.py carrying the markers is now gated automatically.
+    its own check goes quiet rather than failing. Any .py under tools/, tools/probes/ included, carrying the markers is
+    now gated automatically (the search is recursive, so moving a probe into a folder cannot take it out of the gate).
 
     BOUND, stated: this proves the fenced logic and its self-test. That each row's wrapper catches a real throw is
     checked by reading, and by the probe printing this same self-test line on every live run.
@@ -163,11 +164,11 @@ def probe_selftest():
     # A gate that cannot tell a definition of a pattern from an instance of it reports its own text as a defect.
     me = os.path.abspath(__file__)
     probes = sorted(
-        path for path in glob.glob(os.path.join("tools", "*.py"))
+        path for path in glob.glob(os.path.join("tools", "**", "*.py"), recursive=True)
         if os.path.abspath(path) != me and BEGIN in open(path, encoding="utf-8").read()
     )
     if not probes:
-        return ["no tools/*.py carries the pure-helper markers, so no self-test could be extracted"]
+        return ["no .py under tools/ carries the pure-helper markers, so no self-test could be extracted"]
 
     problems = []
     for probe in probes:

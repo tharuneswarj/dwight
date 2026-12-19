@@ -61,7 +61,7 @@ namespace Dwight.UI
       _web = new WebView { BrowserContextMenuEnabled = false };
       WebViewSupport.HardenNavigation(_web);   // WP-2.2: block external navigation, links open in the browser
       _web.DocumentLoaded += OnLoaded;
-      _web.MessageReceived += (s, e) => Handle(e.Message);
+      WebViewSupport.OnMessage(_web, Handle);
       _web.DocumentTitleChanged += (s, e) =>
       {
         var t = e.Title;
@@ -664,6 +664,12 @@ namespace Dwight.UI
     /// ADR-089 is canon at every other surface; a multi-step billed loop is where it matters most.</summary>
     /// <summary>Brief AO: draw the chat header from the host's own document (<see cref="Dwight.Agent.ChatHeader.Json"/>). The shell holds no value of its own.</summary>
     public void SetChatHeader(string json) => Run($"dwightChatHeader({Js(json)})");
+
+    /// <summary>Brief GP: a chip under the turn for one memory write, with View and Undo. Live only.</summary>
+    public void ShowMemoryChip(string json) => Run($"dwightMemoryChip({Js(json)})");
+
+    /// <summary>Brief GP: the chip's Undo came back: "Undone", or why not.</summary>
+    public void MemoryChipDone(int id, string words) => Run($"dwightMemoryChipDone({id},{Js(words)})");
 
     /// <summary>Brief BG: the card minted with this token was answered; the shell swaps it for its receipt in place, so the thread does not
     /// re-render and the composer keeps what is typed. The record holds the same receipt (CommandHistory.RewriteThreadPluginHtml).</summary>

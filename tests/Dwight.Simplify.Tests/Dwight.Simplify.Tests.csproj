@@ -7,12 +7,23 @@
        shims are NOT compiled here - they are runtime-verified by Tharun. Run: dotnet test tests/Dwight.Simplify.Tests -->
 
   <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
+    <!-- Rhino 7 port, phase 2 (audit #11): on Windows these GH-free tests also run on .NET Framework 4.8, the runtime
+         Rhino 7 runs Dwight on, so the net48 shims (Compat/NetFxCompat.cs) and the Rhino 7 script translator are tested
+         where they serve. Elsewhere (a Linux cloud session, no .NET Framework) net8.0 only. -->
+    <TargetFrameworks Condition="'$(OS)' == 'Windows_NT'">net8.0;net48</TargetFrameworks>
+    <TargetFramework Condition="'$(OS)' != 'Windows_NT'">net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <NoWarn>NETSDK1138</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
@@ -21,6 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Dwight\Compat\NetFxCompat.cs" Link="core\Compat\NetFxCompat.cs" />
     <Compile Include="..\..\Dwight\Data\BehaviourFingerprintCore.cs" Link="core\BehaviourFingerprintCore.cs" />
     <Compile Include="..\..\Dwight\Simplify\SimplifyPlan.cs" Link="core\SimplifyPlan.cs" />
     <Compile Include="..\..\Dwight\Simplify\DeltaPredictor.cs" Link="core\DeltaPredictor.cs" />

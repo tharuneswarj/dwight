@@ -46,6 +46,15 @@ namespace Dwight.Layout
       var result = new Result();
       if (nodes == null || nodes.Count == 0) return result;
 
+      // Flow is one global layout, not the two-level one below. A caller that has the canvas (ports, inputs, the
+      // author's positions) calls FlowLayout directly with them; this path is for callers that only have sizes
+      // and wires (the best-practice boundary pass): ports attach at the middle, nothing counts as an input.
+      if (options.Arrangement == ArrangementMode.Flow)
+        return FlowLayout.Layout(
+          nodes.Select(n => new FlowNode(n.Id, n.Key, n.Width, n.Height)).ToList(),
+          (edges ?? Array.Empty<LayoutEdge>()).Select(e => new FlowEdge(e.FromId, e.ToId)).ToList(),
+          macro, options, options.InputsColumn);
+
       var byId = nodes.ToDictionary(n => n.Id);
       var clusters = macro.GroupBy(kv => kv.Value)
         .ToDictionary(g => g.Key, g => g.Select(kv => kv.Key).Where(byId.ContainsKey).ToList());
@@ -156,7 +165,9 @@ namespace Dwight.Layout
       }
       foreach (var (a, b) in edges) Union(a, b);
       var comp = new Dictionary<int, int>();
-      foreach (var c in parent.Keys) comp[c] = Find(c);
+      // Snapshot the keys: Find compresses paths, writing parent[] mid-enumeration. .NET 7 tolerates an overwrite
+      // during enumeration; .NET Framework 4.8 (Rhino 7) throws "Collection was modified" - Tharun's 12 Dec report.
+      foreach (var c in parent.Keys.ToList()) comp[c] = Find(c);
       return comp;
     }
 
@@ -256,7 +267,9 @@ namespace Dwight.Layout
           }
       }
       var group = new Dictionary<int, int>();
-      foreach (var c in parent.Keys) group[c] = Find(c);
+      // Snapshot the keys: Find compresses paths, writing parent[] mid-enumeration. .NET 7 tolerates an overwrite
+      // during enumeration; .NET Framework 4.8 (Rhino 7) throws "Collection was modified" - Tharun's 12 Dec report.
+      foreach (var c in parent.Keys.ToList()) group[c] = Find(c);
       return group;
     }
 

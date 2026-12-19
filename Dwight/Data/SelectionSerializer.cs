@@ -11,7 +11,7 @@ namespace Dwight.Data
   internal static class SelectionSerializer
   {
     /// <summary>Rough token estimate (~4 chars/token) for the ceiling check (ADR-035), and only for that. It says whether a read
-    /// fits, where a stricter ratio would refuse a read that ran (BESS: 404,165 tokens from 1,897,000 characters). A price is
+    /// fits, where a stricter ratio would refuse a read that ran (a large definition: 404,165 tokens from 1,897,000 characters). A price is
     /// <see cref="DefaultCharsPerToken"/> or a measurement (Brief CY).</summary>
     public static int EstimateTokens(int chars) => chars / 4;
 

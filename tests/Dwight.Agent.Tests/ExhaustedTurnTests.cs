@@ -15,7 +15,7 @@ using static Dwight.Agent.Tests.AgentTurnDriverTests;
 namespace Dwight.Agent.Tests
 {
   /// <summary>
-  /// Brief CN: a turn that runs out of steps must leave the person something, and the next turn must not start over. Offshore Wind, 1,289 objects: three turns ended on the plugin's line alone, and each
+  /// Brief CN: a turn that runs out of steps must leave the person something, and the next turn must not start over. A large definition, 1,289 objects: three turns ended on the plugin's line alone, and each
   /// "carry on" read the same things from scratch. Driven through the real loop with a provider that records what it was sent. The wire is read per adapter; only a Rhino row can say what a model then does.
   /// </summary>
   [Collection(TurnShapeTests.StaticRecord)]
@@ -453,7 +453,7 @@ namespace Dwight.Agent.Tests
     {
       var panel = Repo("Dwight", "UI", "DwightScaffold.cs");
       var read = panel.IndexOf("var lastReads = _exhaustedReads.FactFor(threadId);", StringComparison.Ordinal);
-      var compose = panel.IndexOf("var system = TurnSystemText.Compose(situation,", StringComparison.Ordinal);
+      var compose = panel.IndexOf("var system = direct", StringComparison.Ordinal);   // both prompts are composed from the same situation
       Assert.True(0 < read && read < compose, "the fact must reach the system text");
       Assert.Contains("if (lastReads != null) situation = (situation ?? \"\") + \"\\n\\n\" + lastReads;", panel);
       Assert.Contains("_exhaustedReads.Note(threadId, result);", panel);

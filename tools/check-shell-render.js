@@ -81,6 +81,13 @@ const HDR = (o) => J(Object.assign({
   model: { text: 'Balanced \u00B7 Sonnet 5', title: 'TIP-MODEL', choices: HDR_MODELS }, approval: { text: 'Ask every time', title: 'TIP-APPROVAL', mode: 'ask', choices: HDR_MODES },
   full: { on: false, text: 'Full control off', tip: 'TIP-FULL-OFF', title: 'sentence' }, cost: { text: '~23.5\u00A2 \u00B7 3 turns', title: 'TIP-RECEIPT' },
 }, o || {}));
+// Brief GP: a project chip with a first-chat card, and one without memory.
+const HDR_PROJ = { text: 'PROJ-NAME', title: 'PROJ-TIP', incognito: false, choices: [
+  { id: 'p:aaaa', label: 'PROJ-NAME', group: "This file's projects", on: true }, { id: 'p:bbbb', label: 'PROJ-OTHER', group: 'Recent projects', on: false },
+  { id: 'none', label: 'No project', on: false }, { id: 'new', label: 'New project', on: false },
+  { id: 'incognito', label: 'New chat without memory', on: false }, { id: 'manage', label: 'Manage projects', on: false }],
+  card: { suggestId: 'aaaa', suggestName: 'PROJ-NAME', newName: 'FOLDER-NAME' } };
+const HDR_INCOG = { text: 'Without memory', title: 'T', incognito: true, choices: [{ id: 'incognito', label: 'New chat without memory', on: false }] };
 const TOUR_KEYED = J({ verbs: TOUR_VERBS, chord: 'Ctrl+Shift+Right-click', needsKey: false, docs: '' });
 
 // SENTINEL DATA for the redesigned tour. None of these strings exists anywhere in the product: they are made up to be
@@ -99,7 +106,7 @@ const SENT_ALL = [].concat(
   ['SENT-CARD-ACT.', 'SENT-CARD-LINE.', 'SENT-CARD-MORE', 'SENT-REASON-LABEL', 'SENT-APPROVE']);
 const T_INIT = [['dwightTourInit', [SENT(false)]]];        // a key is stored
 const T_INIT_NOKEY = [['dwightTourInit', [SENT(true)]]];   // a key is still needed
-const T_LAST = [['dwightTourGo', [4]]];
+const T_LAST = [['dwightTourGo', [5]]];
 
 // Brief AP: a History payload shaped like DwightDock.RefreshHistory's, with sentinels in place of HistoryCore's words.
 // Brief ED: a Notes pane shaped like NotesPane.View's, with sentinels in place of its words.
@@ -148,6 +155,7 @@ const FIXTURES = {
     ['dwightSetStage', [1], { pre: [['dwightThinking', ['Reading', true]]], changed: true }],
     ['dwightArrange', ['compact'], { changed: true, text: [['#arrange .dd-txt', 'Compact']], absent: '#arrange .seg' }],
     ['dwightArrange', ['grid'], { text: [['#arrange .dd-txt', 'Grid']] }],
+    ['dwightArrange', ['flow'], { text: [['#arrange .dd-txt', 'Flow']] }],
     ['dwightOutcome', ['Verified'], { changed: true }],
     ['dwightShowState', ['notice', 'Nothing to simplify', 'Select some components.', 'Retry', 'retry', '', ''],
       { changed: true }],
@@ -444,6 +452,24 @@ const FIXTURES = {
     ['dwightHdrMenu', ['model'], { pre: [['dwightChat', ['[]']], ['dwightChatHeader', [HDR()]]], after: [['dwightHdrMenu', ['model']]], absent: '#hdr-menu' }],
     ['dwightHdrMenu', ['model'], { pre: [['dwightChat', ['[]']], ['dwightChatHeader', [HDR()]]], click: ['#hdr-menu .it:nth-of-type(5)'], postsExactly: 'hdr:model:claude-sonnet-5' }],
     ['dwightHdrMenu', ['approval'], { pre: [['dwightChat', ['[]']], ['dwightChatHeader', [HDR()]]], click: ['#hdr-menu .it:nth-of-type(3)'], postsExactly: 'hdr:approval:never' }],
+    // Brief GP: the project chip, its menu, the first-chat card and the memory chip. None of it shows without a project in the header.
+    ['dwightChatHeader', [HDR()], { pre: [['dwightChat', ['[]']]], changed: true, absent: '#hdr-project' }],
+    ['dwightChatHeader', [HDR()], { pre: [['dwightChat', ['[]']]], changed: true, absent: '#projcard' }],
+    ['dwightChatHeader', [HDR({ project: HDR_PROJ })], { pre: [['dwightChat', ['[]']]], changed: true, sel: '#chathdr #hdr-project.projchip', text: [['#hdr-project', 'PROJ-NAME']], attr: [['#hdr-project', 'title', 'PROJ-TIP']] }],
+    ['dwightChatHeader', [HDR({ project: HDR_PROJ })], { pre: [['dwightChat', ['[]']]], changed: true, sel: '#thread #projcard', textContains: [['#projcard', 'Add to PROJ-NAME']], attr: [['#pc-name', 'value', 'FOLDER-NAME']] }],
+    ['dwightChatHeader', [HDR({ project: HDR_PROJ })], { pre: [['dwightChat', ['[]']]], click: ['#pc-add'], postsExactly: 'hdr:project:p:aaaa' }],
+    ['dwightChatHeader', [HDR({ project: HDR_PROJ })], { pre: [['dwightChat', ['[]']]], click: ['#pc-none'], postsExactly: 'hdr:project:decline' }],
+    ['dwightChatHeader', [HDR({ project: HDR_PROJ })], { pre: [['dwightChat', ['[]']]], click: ['#pc-new'], postsExactly: 'hdr:project:new:FOLDER-NAME' }],
+    ['dwightChatHeader', [HDR({ project: Object.assign({}, HDR_PROJ, { card: undefined }) })], { pre: [['dwightChat', ['[]']]], changed: true, sel: '#hdr-project', absent: '#projcard' }],
+    ['dwightChatHeader', [HDR({ project: HDR_INCOG })], { pre: [['dwightChat', ['[]']]], changed: true, sel: '#hdr-project.incog', text: [['#hdr-project', 'Without memory']] }],
+    ['dwightChatHeader', [HDR({ project: Object.assign({}, HDR_PROJ, { text: '<b>x</b>' }) })], { pre: [['dwightChat', ['[]']]], changed: true, text: [['#hdr-project', '<b>x</b>']], absent: '#chathdr b' }],
+    ['dwightHdrMenu', ['project'], { pre: [['dwightChat', ['[]']], ['dwightChatHeader', [HDR({ project: HDR_PROJ })]]], sel: '#hdr-menu .it.on', textContains: [['#hdr-menu', "This file's projects"], ['#hdr-menu', 'Recent projects'], ['#hdr-menu', 'PROJ-OTHER'], ['#hdr-menu', 'New chat without memory']] }],
+    ['dwightHdrMenu', ['project'], { pre: [['dwightChat', ['[]']], ['dwightChatHeader', [HDR({ project: HDR_PROJ })]]], click: ['#hdr-menu .it:nth-of-type(2)'], postsExactly: 'hdr:project:p:bbbb' }],
+    ['dwightHdrMenu', ['project'], { pre: [['dwightChat', ['[]']], ['dwightChatHeader', [HDR({ project: HDR_PROJ })]]], click: ['#hdr-menu .it:nth-of-type(5)'], postsExactly: 'hdr:project:incognito' }],
+    ['dwightMemoryChip', [J({ id: 7, text: 'MEMCHIP-WORDS' })], { pre: [['dwightChat', ['[]']]], sel: '#thread #memchip-7', text: [['#memchip-7 .mclbl', 'MEMCHIP-WORDS']] }],
+    ['dwightMemoryChip', [J({ id: 7, text: 'MEMCHIP-WORDS' })], { pre: [['dwightChat', ['[]']]], click: ['#memchip-7 .mcundo'], postsExactly: 'hdr:mem:undo:7' }],
+    ['dwightMemoryChipDone', [7, 'Undone'], { pre: [['dwightChat', ['[]']], ['dwightMemoryChip', [J({ id: 7, text: 'MEMCHIP-WORDS' })]]], text: [['#memchip-7 .mclbl', 'Undone']], absent: '#memchip-7 .mcundo' }],
+    ['dwightMemoryChip', [J({ id: 7, text: 'MEMCHIP-WORDS' })], { pre: [['dwightChat', ['[]']]], after: [['dwightSetTheme', ['dark']]], sel: '#memchip-7' }],
     ['dwightChatHeader', [HDR()], { pre: [['dwightChat', ['[]']]], click: ['#hdr-full'], postsExactly: 'hdr:full:on' }],
     ['dwightChatHeader', [HDR({ full: { on: true, text: 'Full control on', tip: 's', title: 's' } })], { pre: [['dwightChat', ['[]']]], click: ['#hdr-full'], postsExactly: 'hdr:full:off' }],
     // Brief BD: the controls sit in the composer, under the text box. The host's header may arrive BEFORE the composer exists, so it is kept and
@@ -566,6 +592,12 @@ const FIXTURES = {
     ['dwightDecorateCode', [], { throwsOnly: true }],
   ],
   'dock-shell.html': [
+    // Brief GP: the resume card sits above the rows, every word the plugin's, Continue opens the row it names; an empty one clears it.
+    ['dwightDockResume', [J({ heading: 'RESUME-HEAD', note: 'RESUME-NOTE <b>x</b>', changes: [{ words: 'RESUME-CHANGE', ago: '2 h ago' }], open: 0, continue: 'RESUME-GO' })],
+      { pre: [['dwightDockList', [J([{ action: 'Build', icon: 'b', chat: true, subtitle: 'A tower', meta: '2m ago', state: 'ok', from: '' }])]]], sel: '#list #resume + .rec', text: [['#resume .rh', 'RESUME-HEAD'], ['#resume .rnote', 'RESUME-NOTE <b>x</b>'], ['#resume .rcw', 'RESUME-CHANGE'], ['#resume-go', 'RESUME-GO']], absent: '#resume b' }],
+    ['dwightDockResume', [J({ heading: 'H', note: 'N', changes: [], open: 0, continue: 'C' })], { pre: [['dwightDockList', ['[]']]], click: ['#resume-go'], postsExactly: 'open:0' }],
+    ['dwightDockResume', [''], { pre: [['dwightDockList', ['[]']], ['dwightDockResume', [J({ heading: 'H', note: 'N', changes: [] })]]], absent: '#resume' }],
+    ['dwightDockResume', [J({ heading: 'H', note: 'N', changes: [] })], { pre: [['dwightDockList', ['[]']]], sel: '#resume', absent: '#resume-go' }],
     ['dwightDockList', [J([{ action: 'Explain', icon: 'e', subtitle: '15 components', meta: '2m ago', state: 'ok', from: '' }])],
       { changed: true, text: [['.rec .ra', 'Explain'], ['.rec .rs', '15 components'], ['.rec .rw', '2m ago']] }],
     // Section 9: a chat's row is its name and its time, read from the flag and never guessed from the verb; a state sits beside the title.
@@ -639,6 +671,16 @@ const FIXTURES = {
     ['dockView', ['notes'], { pre: [['dwightDockExpanded', [true]]], computed: ['#navbtn', 'display', 'inline-grid'] }],
     ['dockView', ['list'], { pre: [['dwightDockExpanded', [true]], ['dockView', ['notes']]], computed: ['#navbtn', 'display', 'none'] }],
     ['dockView', ['timeline'], { pre: [['dockView', ['notes']]], sel: 'body.timeline', absent: 'body.notes' }],
+    // PR B (17 Dec): the MCP Activity view. The icon shows only in MCP mode; a row that named components selects them; reads post their switch.
+    ['dwightDockActivity', [J({ on: false, heading: 'MCP activity', empty: 'E', rows: [] })], { sel: '#abtn[hidden]' }],
+    ['dwightDockActivity', [J({ on: true, heading: 'MCP activity', empty: 'E', count: 2, rows: [{ id: 7, time: '13:05:09', app: 'Claude Code', what: 'Added components', tool: 'gh_add_components', summary: 'added 4', state: 'ok', changes: true, select: true }] })],
+      { absent: '#abtn[hidden], #abadge[hidden]', text: [['#abadge', '2']] }],
+    ['dockView', ['activity'], { pre: [['dwightDockExpanded', [true]], ['dwightDockActivity', [J({ on: true, heading: 'MCP activity', empty: 'E', rows: [{ id: 7, time: 't', app: 'Codex', what: 'Moved components', tool: 'gh_move', summary: 's', state: 'ok', changes: true, select: true }] })]]],
+      sel: 'body.activity', postsAll: ['act:list'] }],
+    ['dwightDockActivity', [J({ on: true, heading: 'MCP activity', empty: 'E', rows: [{ id: 7, time: 't', app: 'Codex', what: 'Moved components', tool: 'gh_move', summary: 's', state: 'ok', changes: true, select: true }] })],
+      { click: ['#actrows .rec'], postsExactly: 'act:select:7' }],
+    ['dwightDockActivity', [J({ on: true, heading: 'MCP activity', empty: 'NOTHING-YET', rows: [] })], { text: [['#actrows', 'NOTHING-YET']] }],
+    ['dwightDockActivity', [J({ on: true, heading: 'H', empty: 'E', readsLabel: 'Show reads', rows: [] })], { click: ['#actreads'], postsExactly: 'act:reads:on' }],
     ['dwightDockHome', [], { pre: [['dockView', ['notes']]], absent: 'body.notes' }],
     // The switch is at the pane's head: the same setting, the same command.
     ['dwightDockNotes', [true], { pre: [['dockView', ['notes']]], click: ['#notes #dnotes'], postsExactly: 'notes:off' }],
@@ -686,21 +728,92 @@ const FIXTURES = {
     ['dwightSettingsInit', [J({ providers: [], postures: [], models: [], overrides: [], theme: 'light' })], { sel: '#buildline[hidden]', absent: '#buildline:not([hidden])' }],
     ['dwightSettingsInit', [J({ providers: [], postures: [], models: [], overrides: [], theme: 'light', build: '<b>x</b>' })], { text: [['#buildline', 'Dwight <b>x</b>']], absent: '#buildline b' }],
     ['showKeyInput', [false], { pre: [['dwightOpenKey', []]], sel: '#keyinput[style*="none"]', absent: '#keybtns[style*="none"]' }],
+    // Streamline redesign (17 Dec): Run on Claude Code shows only Claude Code; the key block and Model hide (Brief GR: Build runs on it too). API key puts them back.
+    ['dwightClaude', ['claudecode', 'ready', 'Signed in as a@example.com'], { sel: '#apikeyblock[hidden]', absent: '#buildkey' }],
+    ['dwightClaude', ['claudecode', 'ready', 'S'], { sel: '.railitem[data-g="Model"][hidden]' }],
+    ['dwightClaude', ['apikey', 'unknown', ''], { pre: [['dwightClaude', ['claudecode', 'ready', 'S']]], sel: '#apikeyslot #apikeyblock:not([hidden])', absent: '.railitem[data-g="Model"][hidden]' }],
+    ['dwightOpenKey', [], { pre: [['dwightClaude', ['apikey', 'ready', 'S']]], sel: '.railitem.on[data-g="Connection"]' }],
+    // Brief GS: Run on Codex shows the Codex row and its model pick from Codex's own list; no key block, no Model page; a pick posts it.
+    ['dwightCodex', ['codex', 'ready', 'Signed in to ChatGPT (Plus) as a@example.com', J([{ id: 'gpt-b', name: 'GPT B' }]), ''], { pre: [['dwightClaude', ['codex', 'unknown', '']]],
+      sel: '#apikeyblock[hidden]', absent: '#cxfield[hidden]', text: [['#cxst', 'Signed in to ChatGPT (Plus) as a@example.com']] }],
+    ['dwightCodex', ['codex', 'ready', 'S', J([{ id: 'gpt-b', name: 'GPT B' }]), ''], { absent: '#cxmodelfield[hidden]', sel: '#ccfield[hidden]' }],
+    ['dwightCodex', ['codex', 'signedout', 'Codex is installed but not signed in.'], { absent: '#cxsignin[hidden]', click: ['#cxsignin'], postsExactly: 'cx:signin' }],
+    ['dwightCodex', ['claudecode', 'unknown', ''], { sel: '#cxfield[hidden]' }],
+    ['dwightCodex', ['codex', 'ready', '<b>x</b>'], { text: [['#cxst', '<b>x</b>']], absent: '#cxst b' }],
+    // MCP mode: off shows only the switch; on shows the Connect rows; the switch posts the other.
+    ['dwightMcp', [J({ on: false, running: false })], { sel: '#mcpon[hidden]' }],
+    ['dwightMcp', [J({ on: true, running: true, codex: true, url: 'http://127.0.0.1:3017/mcp' })], { absent: '#mcpon[hidden]', text: [['#mcpst', 'Server running'], ['#mcp-codex-st', 'Connected'], ['#mcp-desktop-st', 'Not connected']] }],
+    ['dwightMcp', [J({ on: true })], { click: ['#mcpmode'], postsExactly: 'mcp:mode:off' }],
+    // Brief GS (Tharun, 17 Dec): the MCP page says which apps are on this PC, row by row and in one line under the switch.
+    ['dwightMcp', [J({ on: false, desktop: false, found: { desktop: true, claudecode: false, codex: true } })],
+      { absent: '#mcpfound[hidden]', text: [['#mcpfound', 'On this PC: Claude Desktop, Codex. Each can work on your canvas over MCP.'], ['#mcp-desktop-st', 'Found on this PC, not connected'], ['#mcp-claudecode-st', 'Not found on this PC']] }],
+    ['dwightMcp', [J({ on: true, codex: true, found: { codex: true } })], { text: [['#mcp-codex-st', 'Connected']] }],
+    // Tharun, 18 Dec: a connected app's button reads Disconnect and sends a disconnect; one not connected reads Connect.
+    ['dwightMcp', [J({ on: true, codex: true })], { text: [['#mcp-codex-btn', 'Disconnect'], ['#mcp-desktop-btn', 'Connect']], click: ['#mcp-codex-btn'], postsExactly: 'mcp:disconnect:codex' }],
+    ['dwightMcp', [J({ on: true, codex: true })], { click: ['#mcp-desktop-btn'], postsExactly: 'mcp:connect:desktop' }],
+    // Tharun, 18 Dec: a plain config entry connects Desktop too, and the row says which way; what Connect did shows under the rows, whole, and goes with the page.
+    ['dwightMcp', [J({ on: true, desktop: true, desktopEntry: true })], { text: [['#mcp-desktop-st', 'Connected by a config entry, not the extension'], ['#mcp-desktop-btn', 'Disconnect']] }],
+    ['dwightMcpSaid', ['MCP-SAID <b>x</b>'], { changed: true, text: [['#mcpsaid', 'MCP-SAID <b>x</b>']], absent: '#mcpsaid b' }],
+    ['dwightMcpSaid', [''], { pre: [['dwightMcpSaid', ['S']]], sel: '#mcpsaid[hidden]' }],
+    ['dwightSettingsGo', ['Build'], { pre: [['dwightSettingsGo', ['MCP']], ['dwightMcpSaid', ['S']], ['dwightSetStatus', ['T']]], sel: '#mcpsaid[hidden]', excludes: ['>T<'] }],
     ['dwightSettingsGo', ['Build'], { changed: true, postsAll: [], sel: '.railitem.on[data-g="Build"]', absent: '[data-pane="Build"][hidden]' }],
     ['dwightSettingsGo', ['Usage'], { postsExactly: 'usage:open', sel: '[data-pane="Build"][hidden]' }],
-    // The rail's pin, from the host's remembered setting and from its own button.
-    ['dwightRailPin', [true], { changed: true, sel: '#railslot.pinned', attr: [['#railpin', 'aria-pressed', 'true']] }],
-    ['setRailPin', [true], { postsExactly: 'railpin:on', sel: '#railslot.pinned' }],
-    ['setRailPin', [false], { pre: [['dwightRailPin', [true]]], postsExactly: 'railpin:off', absent: '#railslot.pinned' }],
-    // Every choice a dropdown, its name closed; on or off a real switch, with its sentence showing only when on.
-    ['dwightSettingsInit', [J({ providers: [{ id: 'p', name: 'PROVIDER-NAME' }], provider: 'p', postures: [{ id: 'balanced', name: 'Balanced' }], posture: 'balanced', models: [], overrides: [], theme: 'dark', approvalMode: 'scripts_and_deletions', railPinned: true, fullControl: true, webSearch: false })],
-      { text: [['#provider .dd-txt', 'PROVIDER-NAME'], ['#approval .dd-txt', 'Ask for scripts and deletions only'], ['#theme .dd-txt', 'Dark']], sel: '#railslot.pinned', attr: [['#fullcontrol', 'aria-checked', 'true'], ['#fullcontrol', 'role', 'switch'], ['#websearch', 'aria-checked', 'false']], absent: '#hint-fullcontrol[hidden]' }],
-    ['setFullControl', ['on'], { postsExactly: 'fullcontrol:on', attr: [['#fullcontrol', 'aria-checked', 'true']], absent: '#hint-fullcontrol[hidden]' }],
-    ['setFullControl', ['off'], { pre: [['setFullControl', ['on']]], postsExactly: 'fullcontrol:off', sel: '#hint-fullcontrol[hidden]' }],
+    // Tharun, 18 Dec: the verbs' pages fold under Tools; the fold closes and opens, and going to a page inside it opens it.
+    ['dwightToolsFold', [false], { changed: true, sel: '#toolslist[hidden]', attr: [['#toolsfold', 'aria-expanded', 'false']] }],
+    ['dwightSettingsGo', ['Reorganise'], { pre: [['dwightToolsFold', [false]]], absent: '#toolslist[hidden]', sel: '.railitem.on[data-g="Reorganise"]' }],
+    // Tharun, 18 Dec: the sidebar's search reads the pages' own words; a result opens its page at the setting; an empty search goes back.
+    ['dwightSearch', ['web search'], { changed: true, absent: '#searchpane[hidden]', textContains: [['#searchlist .searchhit', 'Web search']] }],
+    ['dwightSearch', ['web search'], { click: ['#searchlist .searchhit'], sel: '#searchpane[hidden]', absent: '[data-pane="Build"][hidden]' }],
+    ['dwightSearch', ['zzqq'], { textContains: [['#searchlist', 'No setting matches']] }],
+    ['dwightSearch', [''], { pre: [['dwightSettingsGo', ['Usage']], ['dwightSearch', ['theme']]], sel: '#searchpane[hidden]', absent: '[data-pane="Usage"][hidden]' }],
+    ['dwightSearch', ['profile'], { pre: [['dwightClaude', ['claudecode', 'ready', 'S']]], textContains: [['#searchlist', 'No setting matches']] }],   // the Model page is hidden on Claude Code, so it is not offered
+    ['dwightSearch', ['profile'], { pre: [['dwightClaude', ['apikey', 'ready', 'S']]], textContains: [['#searchlist .searchhit', 'Profile']] }],
+    // Tharun, 18 Dec: Memory's own page shows what each file knows, as text, a few lines and then Show all.
+    ['dwightMemoryOn', [false], { pre: [['dwightMemoryOn', [true]]], changed: true, sel: '#memfield[hidden]', absent: '#memoff[hidden]' }],
+    ['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: '1 KB', changed: '', empty: false, lines: ['KNOWS-1', '<b>K2</b>', 'K3', 'K4', 'KNOWS-5'] }])],
+      { textContains: [['.memknow', 'KNOWS-1']], sel: '.memknow li[hidden]', absent: '.memknow b' }],
+    ['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: '1 KB', changed: '', empty: false, lines: ['K1', 'K2', 'K3', 'K4', 'K5'] }])], { click: ['.memmore'], absent: '.memknow li[hidden]', attr: [['.memmore', 'aria-expanded', 'true']] }],
+    ['dwightMemory', [J([{ key: 'workflow', label: 'L', sentence: 'S', size: 'Empty', changed: '', empty: true, lines: [] }])], { text: [['.memknow .memnone', 'Nothing yet.']] }],
+    // Every choice a dropdown, its name closed; on or off a real switch, its sentence behind the info icon like every other (Tharun, 18 Dec).
+    ['dwightSettingsInit', [J({ providers: [{ id: 'p', name: 'PROVIDER-NAME' }], provider: 'p', postures: [{ id: 'balanced', name: 'Balanced' }], posture: 'balanced', models: [], overrides: [], theme: 'dark', approvalMode: 'scripts_and_deletions', fullControl: true, webSearch: false })],
+      { text: [['#provider .dd-txt', 'PROVIDER-NAME'], ['#approval .dd-txt', 'Ask for scripts and deletions only'], ['#theme .dd-txt', 'Dark']], sel: '#hint-fullcontrol[hidden]', attr: [['#fullcontrol', 'aria-checked', 'true'], ['#fullcontrol', 'role', 'switch'], ['#websearch', 'aria-checked', 'false']] }],
+    // Reorganise rework Part B: Flow is an arrangement, and where Flow puts a group's inputs is its own choice.
+    ['dwightSettingsInit', [J({ providers: [], postures: [], models: [], overrides: [], theme: 'light', arrangement: 'flow', inputsColumn: 'off' })],
+      { text: [['#arrangement .dd-txt', 'Flow'], ['#inputscol .dd-txt', 'Next to use']] }],
+    ['setInputsColumn', ['on'], { postsExactly: 'inputscol:on' }],
+    ['setFullControl', ['on'], { postsExactly: 'fullcontrol:on', attr: [['#fullcontrol', 'aria-checked', 'true']], sel: '#hint-fullcontrol[hidden]' }],
+    ['setFullControl', ['off'], { pre: [['setFullControl', ['on']]], postsExactly: 'fullcontrol:off', attr: [['#fullcontrol', 'aria-checked', 'false']] }],
+    ['setProjects', ['on'], { postsExactly: 'projects:on', attr: [['#projects', 'aria-checked', 'true']], absent: '#memfield[hidden]', sel: '#memoff[hidden]' }],
+    ['setProjects', ['off'], { pre: [['setProjects', ['on']]], postsExactly: 'projects:off', sel: '#memfield[hidden]' }],
+    ['dwightMemory', [J([{ key: 'user', label: 'MEM-LABEL', sentence: 'Who you are', size: 'Empty', changed: '', empty: true }])], { text: [['.memname', 'MEM-LABEL']] }],
+    ['dwightMemory', [J([{ key: 'project:aaaa', label: 'P', sentence: 'S', size: 'Empty', changed: '', empty: true }])], { click: ['.memacts .iconbtn[title="Name and files"]'], postsExactly: 'project:open:aaaa' }],
+    // Tharun, 21 Dec: projects sit under one Project memory heading, after your own files, whatever order they arrive in.
+    ['dwightMemory', [J([{ key: 'project:p1', label: 'PROJ-ONE', sentence: 'S', size: 'Empty', changed: '', empty: true }, { key: 'user', label: 'YOU-FILE', sentence: 'S', size: 'Empty', changed: '', empty: true }])],
+      { textContains: [['#memprojects .memcard[data-key="project:p1"]', 'PROJ-ONE'], ['.memgroup', 'Project memory']], absent: '#memprojects .memcard[data-key="user"]', sel: '#memlist > .memcard[data-key="user"] ~ .memgroup ~ #memprojects' }],
+    ['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: 'Empty', changed: '', empty: true }])], { textContains: [['#memprojects', 'No projects yet.']] }],
+    // Tharun, 21 Dec: the row's actions are icon buttons with a name on each; Clear is off for an empty file.
+    ['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: 'Empty', changed: '', empty: true }])], { click: ['.memacts .iconbtn[aria-label="Edit"]'], postsExactly: 'memory:edit:user', sel: '.memacts .iconbtn[aria-label="Clear"][disabled]', absent: '.memacts .iconbtn[aria-label="Name and files"]' }],
+    ['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: '1 KB', changed: '', empty: false }])], { click: ['.memacts .iconbtn[aria-label="Open in your editor"]'], postsExactly: 'memory:open:user', absent: '.memacts .iconbtn[disabled]' }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'PAGE-NAME', note: '', empty: '', files: [{ doc: 'd1', name: 'FILE-NAME', path: 'E:\\x\\FILE-NAME', last: 'last opened 2026-12-13' }] })], { pre: [['dwightMemory', ['[]']]], sel: '#projpage[data-id="aaaa"]', text: [['#projpage .memname', 'FILE-NAME']], attr: [['#projpage-name', 'value', 'PAGE-NAME']] }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'PAGE-NAME', note: '', empty: '', files: [{ doc: 'd1', name: 'F', path: '', last: '' }] })], { pre: [['dwightMemory', ['[]']]], click: ['#projpage .memrow + .hint + .memrow .btn'], postsExactly: 'project:remove:aaaa:d1' }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'PAGE-NAME', note: '', empty: '', files: [] })], { pre: [['dwightMemory', ['[]']]], click: ['#projpage-rename'], postsExactly: 'project:rename:aaaa\nPAGE-NAME' }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'P', note: '', empty: '', files: [], newChat: 'NEWCHAT-WORD', chats: [{ id: 't1', title: 'CHAT-TITLE', when: '2026-12-13' }] })], { pre: [['dwightMemory', ['[]']]], text: [['#projpage-newchat', 'NEWCHAT-WORD']], textContains: [['#projpage [data-chat="t1"]', 'CHAT-TITLE']] }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'P', note: '', empty: '', files: [], newChat: 'N', chats: [] })], { pre: [['dwightMemory', ['[]']]], click: ['#projpage-newchat'], postsExactly: 'project:chat:new:aaaa' }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'P', note: '', empty: '', files: [], newChat: 'N', chats: [{ id: 't1', title: 'T', when: '' }] })], { pre: [['dwightMemory', ['[]']]], click: ['#projpage [data-chat="t1"] .btn'], postsExactly: 'project:chat:open:aaaa:t1' }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'P', note: '', empty: '', files: [], memoryOn: true, memoryHint: 'MEM-ON-HINT' })], { pre: [['dwightMemory', ['[]']]], attr: [['#projpage-memory', 'aria-checked', 'true']], text: [['#projpage-memory-hint', 'MEM-ON-HINT']] }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'P', note: '', empty: '', files: [], memoryOn: true, memoryHint: '' })], { pre: [['dwightMemory', ['[]']]], click: ['#projpage-memory'], postsExactly: 'project:memory:aaaa:off' }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'P', note: '', empty: '', files: [], memoryOn: false, memoryHint: '' })], { pre: [['dwightMemory', ['[]']]], attr: [['#projpage-memory', 'aria-checked', 'false']], click: ['#projpage-memory'], postsExactly: 'project:memory:aaaa:on' }],
+    ['dwightProjectPage', [J({ id: 'aaaa', name: 'P', note: 'RENAME-REFUSED', empty: 'NO-FILES', files: [] })], { pre: [['dwightMemory', ['[]']]], text: [['#projpage-msg', 'RENAME-REFUSED']], textContains: [['#projpage', 'NO-FILES']] }],
+    ['dwightMemoryEdit', ['user', 'MEM-TEXT'], { pre: [['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: 'Empty', changed: '', empty: true }])]]], sel: '#memedit textarea#memedit-text', attr: [['#memedit', 'data-key', 'user']] }],
+    ['dwightMemoryEdit', ['user', 'MEM-TEXT'], { pre: [['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: 'Empty', changed: '', empty: true }])]]], click: ['#memedit .btn.primary'], postsExactly: 'memory:save:user\nMEM-TEXT' }],
+    ['dwightMemorySaved', ['user', 'SAVE-REFUSED'], { pre: [['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: 'Empty', changed: '', empty: true }])]], ['dwightMemoryEdit', ['user', 'x']]], text: [['#memedit-msg', 'SAVE-REFUSED']] }],
+    ['dwightMemorySaved', ['user', ''], { pre: [['dwightMemory', [J([{ key: 'user', label: 'L', sentence: 'S', size: 'Empty', changed: '', empty: true }])]], ['dwightMemoryEdit', ['user', 'x']]], absent: '#memedit' }],
+    ['setCcOwnMd', ['on'], { postsExactly: 'ccownmd:on', attr: [['#ccownmd', 'aria-checked', 'true']], sel: '#hint-ccownmd[hidden]' }],
+    ['setCcOwnMd', ['off'], { pre: [['setCcOwnMd', ['on']]], postsExactly: 'ccownmd:off', attr: [['#ccownmd', 'aria-checked', 'false']] }],
     ['setShowNotes', ['off'], { postsExactly: 'shownotes:off', attr: [['#shownotes', 'aria-checked', 'false']] }],
     ['setShowNotes', ['on'], { pre: [['setShowNotes', ['off']]], postsExactly: 'shownotes:on', attr: [['#shownotes', 'aria-checked', 'true']] }],
     ['dwightShowNotes', [false], { attr: [['#shownotes', 'aria-checked', 'false']] }],
-    ['setWebSearch', ['on'], { postsExactly: 'websearch:on', attr: [['#websearch', 'aria-checked', 'true']], absent: '#hint-websearch[hidden]' }],
+    ['setWebSearch', ['on'], { postsExactly: 'websearch:on', attr: [['#websearch', 'aria-checked', 'true']], sel: '#hint-websearch[hidden]' }],
     ['dwightSend', ['save'], { posts: true }],
     // Brief AK: the Usage section. Every cell arrives worded (SpendLedgerCore.UsageJson), so sentinels prove the shell
     // places what it is handed: the period table, the breakdowns for the chosen period, the file line, and the skipped
@@ -864,11 +977,11 @@ const FIXTURES = {
     ['dwightTourInit', [TOUR_INIT], { sel: '#verbs', nonEmpty: true, contains: 'Ctrl+Shift+Right-click' }],
     ['dwightTourInit', [TOUR_INIT], { contains: 'Reorganise' }],
     // The last card, with a key still missing: the primary action must offer the key, never run a verb.
-    ['dwightTourGo', [4], { pre: [['dwightTourInit', [TOUR_INIT]]], changed: true, contains: 'Add your API key' }],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [TOUR_INIT]]], changed: true, contains: 'Add your API key' }],
     // ... and with a key already stored, the same card just finishes. ("Done" became "Open Dwight" in the redesign: the
     // last button now closes the tour AND points at the dock, and the brief names it. Same fixture, new word.)
-    ['dwightTourGo', [4], { pre: [['dwightTourInit', [TOUR_KEYED]]], changed: true, contains: 'Open Dwight' }],
-    ['dwightNext', [], { pre: [['dwightTourInit', [TOUR_INIT]], ['dwightTourGo', [4]]], posts: true }],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [TOUR_KEYED]]], changed: true, contains: 'Open Dwight' }],
+    ['dwightNext', [], { pre: [['dwightTourInit', [TOUR_INIT]], ['dwightTourGo', [5]]], posts: true }],
     ['dwightSetTheme', ['dark'], { changed: true }],
     ['dwightSend', ['close'], { posts: true }],
     // The host calls this on load so the arrow keys and Escape work without a click first (2026-10-25). It only moves
@@ -898,25 +1011,46 @@ const FIXTURES = {
     ['dwightNext', [], { pre: T_INIT.concat(T_LAST), postsAll: ['finish'], text: [['#next', 'Open Dwight']] }],
     ['dwightNext', [], { pre: T_INIT_NOKEY.concat(T_LAST), postsAll: ['settings'], text: [['#next', 'Add your API key'], ['#keynote', 'API key']] }],
     ['dwightNext', [], { pre: T_INIT.concat([['dwightTourGo', [0]]]), postsAll: [], text: [['#h', 'Five verbs.']] }],
-    ['dwightTourGo', [4], { pre: T_INIT, absent: '#keynote.on' }],
+    ['dwightTourGo', [5], { pre: T_INIT, absent: '#keynote.on' }],
     // The docs button: only on the last step, and only when the plugin pushed a URL.
-    ['dwightTourGo', [4], { pre: [['dwightTourInit', [SENT(false, 'https://example.test/docs')]]], sel: '#docs:not([hidden])' }],
-    ['dwightTourGo', [4], { pre: T_INIT, absent: '#docs:not([hidden])' }],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [SENT(false, 'https://example.test/docs')]]], sel: '#docs:not([hidden])' }],
+    ['dwightTourGo', [5], { pre: T_INIT, absent: '#docs:not([hidden])' }],
     ['dwightTourGo', [0], { pre: [['dwightTourInit', [SENT(false, 'https://example.test/docs')]]], absent: '#docs:not([hidden])' }],
     // Brief EN: "How to get a key" - on the last step, on the key's own line, only while no key is stored and only when the plugin
     // pushed the keys page. It sends a bare "keys" (the plugin decides the address), and the Documentation button stays beside it.
-    ['dwightTourGo', [4], { pre: [['dwightTourInit', [SENT(true, 'https://example.test/docs', 'https://example.test/keys')]]],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [SENT(true, 'https://example.test/docs', 'https://example.test/keys')]]],
       sel: '#keynote.on #getkey:not([hidden])', absent: '#docs[hidden]', text: [['#getkey', 'How to get a key'], ['#next', 'Add your API key']] }],
-    ['dwightTourGo', [4], { pre: [['dwightTourInit', [SENT(true, '', 'https://example.test/keys')]]], click: ['#getkey'], postsAll: ['keys'] }],
-    ['dwightTourGo', [4], { pre: [['dwightTourInit', [SENT(false, '', 'https://example.test/keys')]]], absent: '#getkey:not([hidden])' }],
-    ['dwightTourGo', [4], { pre: T_INIT_NOKEY, absent: '#getkey:not([hidden])' }],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [SENT(true, '', 'https://example.test/keys')]]], click: ['#getkey'], postsAll: ['keys'] }],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [SENT(false, '', 'https://example.test/keys')]]], absent: '#getkey:not([hidden])' }],
+    ['dwightTourGo', [5], { pre: T_INIT_NOKEY, absent: '#getkey:not([hidden])' }],
     ['dwightTourGo', [3], { pre: [['dwightTourInit', [SENT(true, '', 'https://example.test/keys')]]], absent: '#getkey:not([hidden])' }],
     // 5. The keyboard: arrows move (and clamp at both ends - the right arrow on the last step does NOT finish), Escape closes.
     ['dwightTourGo', [0], { pre: T_INIT, keys: ['ArrowRight', 'ArrowRight'], text: [['#h', 'Three places Dwight lives.']] }],
     ['dwightTourGo', [3], { pre: T_INIT, keys: ['ArrowLeft'], text: [['#h', 'Three places Dwight lives.']] }],
     ['dwightTourGo', [0], { pre: T_INIT, keys: ['ArrowLeft'], text: [['#h', 'Tools for Grasshopper, on the canvas.']] }],
-    ['dwightTourGo', [4], { pre: T_INIT, keys: ['ArrowRight'], text: [['#h', 'In the chat']], postsAll: [] }],
+    ['dwightTourGo', [5], { pre: T_INIT, keys: ['ArrowRight'], text: [['#h', 'Choose what Dwight runs on.']], postsAll: [] }],
     ['dwightTourGo', [1], { pre: T_INIT, keys: ['Escape'], postsAll: ['close'] }],
+    // 6. Set up (streamline redesign, 17 Dec): the last step picks Run on. It starts at what Settings holds, a click only marks it,
+    //    and only the last button sends it, before the finish. Claude Code needs no key, so no key line and no "Add your API key".
+    ['dwightTourGo', [5], { pre: T_INIT, text: [['#act', 'Set up'], ['#h', 'Choose what Dwight runs on.']], sel: '#ro-apikey[aria-checked="true"]' }],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [JSON.stringify(Object.assign(JSON.parse(SENT(true)), { engine: 'claudecode' }))]]],
+      sel: '#ro-claudecode[aria-checked="true"]', absent: '#keynote.on', text: [['#next', 'Use Claude Code']] }],
+    ['dwightRunOn', ['claudecode'], { pre: T_INIT_NOKEY.concat(T_LAST), postsAll: [], absent: '#keynote.on', text: [['#next', 'Use Claude Code']] }],
+    ['dwightNext', [], { pre: T_INIT_NOKEY.concat(T_LAST, [['dwightRunOn', ['claudecode']]]), postsAll: ['runon:claudecode', 'finish'] }],
+    ['dwightNext', [], { pre: [['dwightTourInit', [JSON.stringify(Object.assign(JSON.parse(SENT(true)), { engine: 'claudecode' }))]]].concat(T_LAST, [['dwightRunOn', ['apikey']]]),
+      postsAll: ['runon:apikey', 'settings'], text: [['#next', 'Add your API key']] }],
+    ['dwightTourGo', [5], { pre: T_INIT, click: ['.mcpline .getkey'], postsAll: ['settings:MCP'] }],
+    // Brief GS: Codex is the third card, and like Claude Code it needs no key.
+    ['dwightRunOn', ['codex'], { pre: T_INIT_NOKEY.concat(T_LAST), postsAll: [], sel: '#ro-codex[aria-checked="true"]', absent: '#keynote.on', text: [['#next', 'Use Codex']] }],
+    ['dwightNext', [], { pre: T_INIT_NOKEY.concat(T_LAST, [['dwightRunOn', ['codex']]]), postsAll: ['runon:codex', 'finish'] }],
+    // Brief GS (Tharun, 17 Dec): what is installed here is marked, and suggested when there is no key yet; nothing installed says so quietly.
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [JSON.stringify(Object.assign(JSON.parse(SENT(true)), { found: { claudecode: false, codex: true } }))]]],
+      sel: '#ro-codex[aria-checked="true"]', absent: '#found-codex[hidden]', text: [['#next', 'Use Codex']] }],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [JSON.stringify(Object.assign(JSON.parse(SENT(false)), { found: { claudecode: true, codex: true } }))]]],
+      sel: '#ro-apikey[aria-checked="true"]', absent: '#found-claudecode[hidden]' }],
+    ['dwightTourGo', [5], { pre: T_INIT_NOKEY, sel: '#ro-apikey[aria-checked="true"]', absent: '#foundnone[hidden]' }],
+    ['dwightTourGo', [5], { pre: [['dwightTourInit', [JSON.stringify(Object.assign(JSON.parse(SENT(false)), { foundMcp: { desktop: true, codex: true } }))]]],
+      text: [['#mcpfound', ' On this PC: Claude Desktop, Codex.']] }],
   ],
 };
 
@@ -1331,7 +1465,7 @@ console.log('=== tour.html source scans');
     console.log('  FAIL  tour.html contains a typed chord (Ctrl+ / Shift+ / Alt+ / Right-click); it is pushed from DwightChord');
   } else console.log('   OK   no chord typed into tour.html');
 
-  const ALLOWED = new Set(['close', 'settings', 'docs', 'keys', 'finish']);
+  const ALLOWED = new Set(['close', 'settings', 'docs', 'keys', 'finish', 'runon:apikey', 'runon:claudecode', 'runon:codex', 'settings:MCP']);   // + Codex (Brief GS)   // + Set up's Run on and MCP link (17 Dec): still never a verb
   const sends = new Set();
   for (const m of shell.matchAll(/dwightSend\(([^)]*)\)/g))
     for (const l of m[1].matchAll(/'([^']*)'|"([^"]*)"/g)) sends.add(l[1] !== undefined ? l[1] : l[2]);
@@ -1342,7 +1476,7 @@ console.log('=== tour.html source scans');
   } else console.log('   OK   the tour can send: ' + [...sends].sort().join(', '));
   for (const s of sends) if (!ALLOWED.has(s)) {
     checked++; failures++;
-    console.log('  FAIL  tour.html can send ' + JSON.stringify(s) + ', which is not one of {close, settings, docs, keys, finish}');
+    console.log('  FAIL  tour.html can send ' + JSON.stringify(s) + ', which is not one of {close, settings, docs, keys, finish, runon:apikey, runon:claudecode, runon:codex, settings:MCP}');
   }
 
   // DARK LINE-WORK MUST STAY LEGIBLE. The tour's dark outlines and hard shadows are ONE role, --line in the dark block of dwight-tokens.css,
@@ -1432,8 +1566,12 @@ console.log(checked + ' entry-point call(s) exercised across ' + Object.keys(FIX
 
 // THE UI SYSTEM (Brief BK). The source audit, then the measuring leg in a real browser, which needs a Chromium as the
 // token-alias gate does. Each tests itself first, with a planted stray value that must fail.
-failures += require('./ui-style-audit.js').run();
-failures += require('./render-ui-sheet.js').run();
+// Each in its own process, as the legs below are: the harness above leaves about 2 GB of jsdom heap behind it, and the audit run in
+// that heap reached Node's limit on CI's Windows runner (21 Dec 2026, PR 387: "JavaScript heap out of memory" in the audit).
+const audited = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'ui-style-audit.js')], { stdio: 'inherit' });
+if (audited.status !== 0) failures++;
+const sheet = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'render-ui-sheet.js'), '--check'], { stdio: 'inherit' });
+if (sheet.status !== 0) failures++;
 const measured = require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'ui-measure.js')], { stdio: 'inherit' });
 if (measured.status !== 0) failures++;
 // Brief FN: the Focus bar's height is what its words need, at 1, 1.25 and 1.5, with the old Range measure planted back as its control.

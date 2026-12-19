@@ -6,7 +6,7 @@ This console runs Dwight's real agent loop, prompt and tool descriptors on real 
 
 ```
 dotnet build tools/AgentEval/AgentEval.csproj -c Release
-dotnet tools/AgentEval/bin/Release/net7.0/AgentEval.dll --rows rows.json --out ..\eval-runs\tonight --components ..\eval-runs\gh_component_list.json --cap-cents 300 --concurrency 4
+dotnet tools/AgentEval/bin/Release/net8.0/AgentEval.dll --rows rows.json --out ..\eval-runs\tonight --components ..\eval-runs\gh_component_list.json --cap-cents 300 --concurrency 4
 ```
 
 | Argument | Default | Means |

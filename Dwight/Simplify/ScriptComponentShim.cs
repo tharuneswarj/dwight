@@ -45,6 +45,15 @@ namespace Dwight.Simplify
       { error = $"the \"{name}\" component on this Rhino does not support variable parameters."; return null; }
 
       // PROBE the reflected members now, while nothing has been touched.
+      if (IsLegacy(comp))
+      {
+        // Rhino 7's C# Script (Rhino 7 port, phase 1): three texts on a ScriptSource object, inputs that are Param_ScriptVariable.
+        if (!LegacySourceWritable(comp))
+        { error = $"Dwight can't set the source on this Rhino's \"{name}\" component (its API has changed)."; return null; }
+        if (!comp.Params.Input.Any(IsScriptVariable))
+        { error = $"the \"{name}\" component exposed no script parameters."; return null; }
+        return comp;
+      }
       if (comp.GetType().GetMethod("SetSource", new[] { typeof(string) }) == null)
       { error = $"Dwight can't set the source on this Rhino's \"{name}\" component (its API has changed)."; return null; }
       var probe = comp.Params.Input.FirstOrDefault(p => IsScriptVariable(p));
@@ -55,12 +64,58 @@ namespace Dwight.Simplify
       return comp;
     }
 
-    public static bool IsScriptVariable(IGH_Param p) => p != null && p.GetType().Name == ScriptVariableParamType;
+    /// <summary>Rhino 8's script ports are <c>ScriptVariableParam</c>; Rhino 7's C# Script INPUTS are <c>Param_ScriptVariable</c>
+    /// (its outputs are plain <c>Param_GenericObject</c>, which <see cref="IsScriptPort"/> recognises by their owner).</summary>
+    public static bool IsScriptVariable(IGH_Param p) =>
+      p != null && (p.GetType().Name == ScriptVariableParamType || p.GetType().Name == LegacyScriptVariableType);
+
+    private const string LegacyScriptVariableType = "Param_ScriptVariable";
+
+    /// <summary>
+    /// Is this Rhino 7's C# (or VB) Script - <c>ScriptComponents.Component_AbstractScript</c> - which stores its code in a
+    /// <c>ScriptSource</c> OBJECT and has no <c>SetSource</c>? Decided on the shape, not the version number, so a Rhino 8
+    /// canvas carrying a legacy C# component from an old file is driven the same way.
+    /// </summary>
+    public static bool IsLegacy(IGH_Component comp)
+    {
+      try
+      {
+        if (comp == null) return false;
+        var t = comp.GetType();
+        if (t.GetMethod("SetSource", new[] { typeof(string) }) != null) return false;
+        var p = t.GetProperty("ScriptSource");
+        return p != null && p.PropertyType != typeof(string) && p.PropertyType.GetProperty("ScriptCode") != null;
+      }
+      catch { return false; }
+    }
+
+    private static bool LegacySourceWritable(IGH_Component comp)
+    {
+      try
+      {
+        var p = comp.GetType().GetProperty("ScriptSource");
+        if (p == null || !p.CanRead || p.GetValue(comp) == null) return false;
+        var st = p.PropertyType;
+        return new[] { "UsingCode", "ScriptCode", "AdditionalCode" }.All(n => st.GetProperty(n)?.CanWrite == true && st.GetProperty(n).PropertyType == typeof(string))
+               && st.GetProperty("CustomUsing")?.CanWrite == true;
+      }
+      catch { return false; }
+    }
+
+    /// <summary>A port the script's code reads or writes: a script variable, or on Rhino 7 any output but the leading
+    /// <c>out</c> print stream.</summary>
+    public static bool IsScriptPort(IGH_Component comp, IGH_Param p)
+    {
+      if (IsScriptVariable(p)) return true;
+      if (p == null || !IsLegacy(comp)) return false;
+      var i = comp.Params.Output.IndexOf(p);
+      return i > 0 || (i == 0 && !(p is Grasshopper.Kernel.Parameters.Param_String));
+    }
 
     /// <summary>The script component's OWN outputs, in order - excluding the standard <c>out</c> print stream
     /// (a Param_String the component always carries). Index j here is boundary output j.</summary>
     public static List<IGH_Param> ScriptOutputs(IGH_Component comp) =>
-      comp?.Params.Output.Where(IsScriptVariable).ToList() ?? new List<IGH_Param>();
+      comp?.Params.Output.Where(p => IsScriptPort(comp, p)).ToList() ?? new List<IGH_Param>();
 
     /// <summary>
     /// Shape the component to the plugin-computed interface and load the source: grow/shrink the variable params
@@ -83,6 +138,7 @@ namespace Dwight.Simplify
           if (np == null) { error = "Dwight could not add an input to the script component."; return false; }
           comp.Params.RegisterInputParam(np, comp.Params.Input.Count);
         }
+        if (IsLegacy(comp)) { try { vp.VariableParameterMaintenance(); } catch { } }   // Rhino 7: gives each input its hint list
         for (var i = 0; i < iface.Inputs.Count; i++)
           Configure(comp.Params.Input[i], iface.Inputs[i], lang);
 
@@ -103,8 +159,15 @@ namespace Dwight.Simplify
           ConfigureOutput(outs[j], iface.Outputs[j], lang);
 
         // ---- the source ----------------------------------------------------------------------------------
-        var setSource = comp.GetType().GetMethod("SetSource", new[] { typeof(string) });
-        setSource.Invoke(comp, new object[] { source ?? "" });
+        if (IsLegacy(comp))
+        {
+          if (!SetLegacySource(comp, source, out error)) return false;
+        }
+        else
+        {
+          var setSource = comp.GetType().GetMethod("SetSource", new[] { typeof(string) });
+          setSource.Invoke(comp, new object[] { source ?? "" });
+        }
         try { vp.VariableParameterMaintenance(); } catch { }
         SetMarshFlags(comp);   // U85: born as the editor's own component is, before AddObject
         return true;
@@ -197,12 +260,31 @@ namespace Dwight.Simplify
 
     private static void TrySelectHint(IGH_Param p, string hint)
     {
+      if (p is Grasshopper.Kernel.Parameters.Param_ScriptVariable legacy) { TrySelectLegacyHint(legacy, hint); return; }
       try
       {
         var hints = p.GetType().GetProperty("TypeHints")?.GetValue(p);
         hints?.GetType().GetMethod("Select", new[] { typeof(string) })?.Invoke(hints, new object[] { hint });
       }
       catch { /* an unknown hint name throws; no hint is a safe, honest fallback */ }
+    }
+
+    /// <summary>
+    /// Rhino 7's inputs carry a list of hint OBJECTS (set by the component's parameter maintenance) and one selected, each named
+    /// by its <c>TypeName</c> - <c>double</c>, <c>Curve</c>, <c>System.Drawing.Color</c>. Dwight's hint names are the last
+    /// segment of those. A name the list does not hold leaves the input as it is, as on Rhino 8. Never throws.
+    /// </summary>
+    private static void TrySelectLegacyHint(Grasshopper.Kernel.Parameters.Param_ScriptVariable p, string hint)
+    {
+      try
+      {
+        if (p.Hints == null || string.IsNullOrEmpty(hint)) return;
+        string Last(string n) { var i = (n ?? "").LastIndexOf('.'); return i < 0 ? n ?? "" : n.Substring(i + 1); }
+        var match = p.Hints.FirstOrDefault(h => h != null && !string.IsNullOrEmpty(h.TypeName) &&
+                                               string.Equals(Last(h.TypeName), Last(hint), StringComparison.OrdinalIgnoreCase));
+        if (match != null) p.TypeHint = match;
+      }
+      catch { }
     }
 
     /// <summary>
@@ -382,6 +464,12 @@ namespace Dwight.Simplify
       error = null;
       try
       {
+        if (IsLegacy(comp))
+        {
+          if (!SetLegacySource(comp, source, out error)) return false;
+          try { (comp as IGH_VariableParameterComponent)?.VariableParameterMaintenance(); } catch { }   // drops the compiled script
+          return true;
+        }
         var setSource = comp?.GetType().GetMethod("SetSource", new[] { typeof(string) });
         if (setSource == null)
         { error = "Dwight can't set the source on this Rhino's script component (its API has changed)."; return false; }
@@ -391,6 +479,27 @@ namespace Dwight.Simplify
       }
       catch (Exception ex)
       { error = "Dwight could not load the new source into the script component: " + ex.Message; return false; }
+    }
+
+    /// <summary>
+    /// Rhino 7 (port phase 1): translate the Rhino 8-shaped source into the three texts Rhino 7 stores (see
+    /// <see cref="Dwight.Data.LegacyCSharpSource"/>) and set them on the component's <c>ScriptSource</c>, with CustomUsing on so
+    /// the usings are exactly the ones given. Nothing is set unless the translation succeeds. The caller's parameter
+    /// maintenance then drops the compiled assembly, as Rhino 7's own editor does after a code change.
+    /// </summary>
+    private static bool SetLegacySource(IGH_Component comp, string source, out string error)
+    {
+      error = null;
+      if (!Dwight.Data.LegacyCSharpSource.TrySplit(source, out var parts, out var why))
+      { error = "Dwight could not put that script into Rhino 7's C# component: " + why + "."; return false; }
+      var ss = comp.GetType().GetProperty("ScriptSource")?.GetValue(comp);
+      if (ss == null) { error = "Dwight can't set the source on this Rhino's script component (its API has changed)."; return false; }
+      var st = ss.GetType();
+      st.GetProperty("CustomUsing").SetValue(ss, true);
+      st.GetProperty("UsingCode").SetValue(ss, parts.Using);
+      st.GetProperty("ScriptCode").SetValue(ss, parts.Script);
+      st.GetProperty("AdditionalCode").SetValue(ss, parts.Additional);
+      return true;
     }
 
     /// <summary>
@@ -411,7 +520,7 @@ namespace Dwight.Simplify
           foreach (var p in comp.Params.Input.Where(q => IsScriptVariable(q) && IsDefault(q, defaultInputs)).ToList())
             comp.Params.UnregisterInputParameter(p);
         if (outputs)
-          foreach (var p in comp.Params.Output.Where(q => IsScriptVariable(q) && IsDefault(q, defaultOutputs)).ToList())
+          foreach (var p in comp.Params.Output.Where(q => IsScriptPort(comp, q) && IsDefault(q, defaultOutputs)).ToList())
             comp.Params.UnregisterOutputParameter(p);
         return true;
       }

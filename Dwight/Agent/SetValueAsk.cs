@@ -72,7 +72,7 @@ namespace Dwight.Agent
       }
 
       // Stream A's parser, unforked: refuses by type name with the real list, and every measured trap.
-      if (!BuildStateParser.TryParse(seed.State, target.Type, "component " + id, out declared, out error))
+      if (!BuildStateParser.TryParse(SetValueCore.KeepRounding(seed.State, target.Current), target.Type, "component " + id, out declared, out error))
         return false;
       if (declared == null)
       {

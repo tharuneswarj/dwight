@@ -17,6 +17,11 @@ namespace Dwight.Llm
   /// </summary>
   internal sealed class GoogleProvider : ILlmProvider
   {
+    // The interface's defaults, stated here because net48 (Rhino 7) has no default interface members.
+    public bool ThinksWhileForced => false;
+    public bool StructuredArrivesAsText => false;
+    public bool KeepsHistoryAppendOnly => false;
+
     /// <summary>Does Dwight's connection carry tools to a Gemini model? TRUE - <see cref="BuildBody"/> writes
     /// <c>request.Tools</c> as <c>tools:[{functionDeclarations:[...]}]</c>, replays the model's <c>functionCall</c>
     /// parts and answers them with <c>functionResponse</c> parts, and <see cref="ReadStream"/> reads the

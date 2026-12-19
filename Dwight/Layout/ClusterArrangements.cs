@@ -114,7 +114,9 @@ namespace Dwight.Layout
           }
       }
       var group = new Dictionary<int, int>();
-      foreach (var c in parent.Keys) group[c] = Find(c);
+      // Snapshot the keys: Find compresses paths, writing parent[] mid-enumeration. .NET 7 tolerates an overwrite
+      // during enumeration; .NET Framework 4.8 (Rhino 7) throws "Collection was modified" - Tharun's 12 Dec report.
+      foreach (var c in parent.Keys.ToList()) group[c] = Find(c);
       return group;
     }
 

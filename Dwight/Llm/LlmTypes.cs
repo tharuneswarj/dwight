@@ -126,14 +126,21 @@ namespace Dwight.Llm
   /// <summary>A tool defined once in a neutral schema; the adapter maps it to the provider format.</summary>
   internal sealed class LlmTool
   {
+    private string _description;
+
     public string Name { get; set; }
-    public string Description { get; set; }
+
+    /// <summary>Fitted to the running Rhino's name as it is set (<see cref="RhinoHost.FitWords"/>; identity on Rhino 8).</summary>
+    public string Description { get => _description; set => _description = RhinoHost.FitWords(value); }
     public string InputSchemaJson { get; set; } // a JSON Schema object, as a string
   }
 
   internal sealed class LlmRequest
   {
-    public string System { get; set; }
+    private string _system;
+
+    /// <summary>The system prompt, fitted to the running Rhino as it is set (<see cref="RhinoHost.Fit(string)"/>; identity on Rhino 8).</summary>
+    public string System { get => _system; set => _system = RhinoHost.Fit(value); }
     public List<LlmMessage> Messages { get; set; } = new List<LlmMessage>();
     public List<LlmTool> Tools { get; set; } = new List<LlmTool>();
     /// <summary>

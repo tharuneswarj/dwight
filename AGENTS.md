@@ -13,7 +13,7 @@ dotnet build Dwight.sln
 dotnet test  Dwight.sln
 ```
 
-- The .NET SDK is pinned in `global.json`. The plugin targets `net7.0-windows`; Rhino 8.24 or later is needed only to RUN it, not to build or test it.
+- The .NET SDK is pinned in `global.json`. The plugin targets `net8.0-windows`; Rhino 8.24 or later is needed only to RUN it, not to build or test it.
 - **Every build deploys** `Dwight.gha` and its dependencies into `%APPDATA%\Grasshopper\Libraries\Dwight\`. Pass `-p:CI=true` to build without touching the user's Grasshopper install. **Use `-p:CI=true` unless you have been asked to deploy.**
 - **Rhino must be closed for a deploy to land.** A running Rhino holds the file, the copy fails, and whoever tests next is testing the previous build.
 - You cannot drive Rhino's UI. **A green build and a green suite are your bar; testing in Rhino is a human's step.** Say so rather than implying the feature was exercised.
@@ -42,7 +42,7 @@ Each was paid for by a defect that shipped or nearly did. They read as caution u
 
 - Put an API key anywhere but the Windows credential store - no settings file, no log, no test fixture.
 - Commit a `.gh` or `.ghx` file. Real Grasshopper definitions are usually someone's client work.
-- Add telemetry or any network call outside `Dwight/Llm/`. The only egress is to the provider the user configured.
+- Add telemetry or any outbound network call outside `Dwight/Llm/` and `Dwight/Agent/WebSearch.cs`. The only egress is to the provider the user configured. The one inbound surface is the MCP server in `Dwight/Mcp/` (ADR-109): this machine only, off by default, a token on every request.
 - Weaken a verification to make a test pass. If a check fails, the check is usually right.
 - Rewrite a historical record or an old decision. Supersede it with a new one that points back.
 
@@ -51,6 +51,7 @@ Each was paid for by a defect that shipped or nearly did. They read as caution u
 | Folder | What lives there |
 |---|---|
 | `Dwight/Agent/` | The Build chat's agent: tool surface, consent card, build and rebuild, verdicts. Start at `AgentToolCatalog`. |
+| `Dwight/Mcp/` | The MCP server (ADR-109): the wire and the door (GH-free), the listener, and `McpHost`, the one file that touches Grasshopper. Off by default; the one inbound surface. |
 | `Dwight/Simplify/` | Simplify, to-script, the verification stack, the compile gate. |
 | `Dwight/Data/` | What is read from the canvas, the behaviour fingerprint, the payload contract. |
 | `Dwight/Llm/` | Providers behind `ILlmProvider`, structured output, thinking controls. The only place that talks to the network. |

@@ -29,6 +29,13 @@ namespace Dwight.Agent.Tests
     // ---- the descriptor, and who is offered it ---------------------------------------------------------------------
 
     [Fact]
+    public void The_canvas_line_says_unchanged_or_gives_the_counts_with_the_change()
+    {
+      Assert.Equal("unchanged: 12 components, 15 wires, 1 group", FullControl.CanvasLine(12, 12, 15, 15, 1, 1));
+      Assert.Equal("14 components (+2), 13 wires (-2), 0 groups", FullControl.CanvasLine(12, 14, 15, 13, 0, 0));
+    }
+
+    [Fact]
     public void The_run_script_descriptor_is_the_rulings_words_and_a_schema_that_parses()
     {
       var d = FullControl.Descriptor();
@@ -58,6 +65,7 @@ namespace Dwight.Agent.Tests
     {
       foreach (TurnCapability cap in Enum.GetValues(typeof(TurnCapability)))
       {
+        if (cap == TurnCapability.Direct) continue;   // v1.1 step 1: a direct turn holds no card, so no request_mutation (DirectChatTests)
         var before = AgentLoopCore.ToolsFor(cap);
         var off = AgentLoopCore.ToolsFor(cap, false);
         Assert.Equal(before.Count, off.Count);
@@ -79,6 +87,7 @@ namespace Dwight.Agent.Tests
     {
       foreach (TurnCapability cap in Enum.GetValues(typeof(TurnCapability)))
       {
+        if (cap == TurnCapability.Direct) { Assert.DoesNotContain(AgentLoopCore.ToolsFor(cap, true), t => t.Name == FullControl.ToolName); continue; }
         var on = AgentLoopCore.ToolsFor(cap, true);
         var request = on.First(t => t.Name == AgentHostTools.RequestMutation);
         var schema = JsonNode.Parse(request.InputSchemaJson) as JsonObject;

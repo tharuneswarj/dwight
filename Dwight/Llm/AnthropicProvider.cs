@@ -23,6 +23,9 @@ namespace Dwight.Llm
   /// </summary>
   internal sealed class AnthropicProvider : ILlmProvider
   {
+    // The interface's defaults, stated here because net48 (Rhino 7) has no default interface members.
+    public bool ThinksWhileForced => false;
+
     private const string Endpoint = "https://api.anthropic.com/v1/messages";
     private const string AnthropicVersion = "2023-06-01";
 

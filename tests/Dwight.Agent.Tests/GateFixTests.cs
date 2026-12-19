@@ -114,13 +114,13 @@ namespace Dwight.Agent.Tests
     public void Diagnose_is_a_pure_read_and_every_turn_may_call_it()
     {
       // It reports the runtime messages Grasshopper already holds - no model call, no solve, no mutation
-      // (#190). So it needs no consent, and a comprehension turn has it.
+      // (#190). So it needs no consent, and a comprehension turn has it. v1.1 step 5: the direct turn reaches it as dw_diagnose.
       var d = AgentToolCatalog.All().First(t => t.Name == AgentToolCatalog.Diagnose);
       Assert.False(d.Mutates);
       Assert.False(d.Solves);
 
       foreach (var capability in (TurnCapability[])Enum.GetValues(typeof(TurnCapability)))
-        Assert.True(AgentLoopCore.IsGranted(capability, AgentToolCatalog.Diagnose));
+        Assert.True(AgentLoopCore.IsGranted(capability, capability == TurnCapability.Direct ? Dwight.Direct.DirectToolCatalog.Diagnose : AgentToolCatalog.Diagnose));
     }
 
     [Fact]

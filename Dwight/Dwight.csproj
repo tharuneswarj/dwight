@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Dwight targets Rhino 8 on Windows only, using the modern .NET 7 surface.
-         (The template offers net48/net7.0 multi-targeting for Rhino 6/7 too; we
-         narrow to the single Rhino 8 Windows target to keep the build loop fast.) -->
-    <TargetFramework>net7.0-windows</TargetFramework>
+    <!-- Dwight targets Rhino 8 on Windows (net8.0-windows) and, from the Rhino 7 spike of
+         12 December 2026, Rhino 7 (net48, .NET Framework 4.8). The net48 leg
+         compiles against the Rhino 7.38 SDK; net48-only shims live in Compat/NetFxCompat.cs. -->
+    <TargetFrameworks>net8.0-windows;net48</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <TargetExt>.gha</TargetExt>
     <NoWarn>NU1701;NETSDK1086</NoWarn>
@@ -13,7 +14,7 @@
 
   <PropertyGroup>
     <!-- Assembly / Yak metadata -->
-    <Version>1.0.2</Version>
+    <Version>1.1.0</Version>
     <Title>Dwight</Title>
     <Company>Tharun Eswar</Company>
     <Description>A Grasshopper plugin for Rhino 8 that adds five tools to the canvas (Explain, Diagnose, Reorganise, Simplify and Build), each doing its exact work in code and using a language model for the one part that needs judgement; open source (Apache-2.0), on your own API key or fully local with Ollama.</Description>
@@ -23,16 +24,16 @@
     <!-- GhJSON.Grasshopper 1.0.0 requires Grasshopper/RhinoCommon 8.24, so the
          Grasshopper reference is bumped to match (avoids an NU1605 downgrade).
          Runtime assemblies come from the user's installed Rhino (ExcludeAssets=runtime). -->
-    <PackageReference Include="GhJSON.Core" Version="1.0.0" />
-    <PackageReference Include="GhJSON.Grasshopper" Version="1.0.0" />
-    <PackageReference Include="Grasshopper" Version="8.24.25281.15001" ExcludeAssets="runtime" />
+    <PackageReference Include="GhJSON.Core" Version="1.0.0" Condition="'$(TargetFramework)' != 'net48'" />
+    <PackageReference Include="GhJSON.Grasshopper" Version="1.0.0" Condition="'$(TargetFramework)' != 'net48'" />
+    <PackageReference Include="Grasshopper" Version="8.24.25281.15001" ExcludeAssets="runtime" Condition="'$(TargetFramework)' != 'net48'" />
     <!-- WP-2.4: pin System.Text.Json directly. The GhJSON chain drags in 8.0.0, which carries two High
          advisories (GHSA-hh2w-p6rv-4g7w and GHSA-8g4q-xg66-9fp4); a direct reference wins the restore and
          ships the patched build. -->
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
     <!-- Eto.Forms for the read pop-up and settings dialog (ADR-012/021). Version matches the
          Eto (2.11.0.0) that Rhino 8 loads; ExcludeAssets=runtime so Rhino provides it at runtime. -->
-    <PackageReference Include="Eto.Forms" Version="2.11.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Eto.Forms" Version="2.11.0" ExcludeAssets="runtime" Condition="'$(TargetFramework)' != 'net48'" />
     <!-- Markdig parses Explain's Markdown; Dwight renders the AST to native Eto controls (ADR-045,
          no WebView). Costura.Fody embeds Markdig INTO Dwight.gha (see FodyWeavers.xml) and removes
          the loose DLL from the output, so it never ships as a file that could clash with another
@@ -42,6 +43,25 @@
     <PackageReference Include="Costura.Fody" Version="5.7.0" PrivateAssets="all" />
     <PackageReference Include="Fody" Version="6.8.2" PrivateAssets="all" />
     <PackageReference Include="Microsoft.Msagl" Version="1.1.6" />
+  </ItemGroup>
+
+  <!-- Rhino 7 (net48). Grasshopper/RhinoCommon and Eto come from Rhino 7.38 at runtime (it ships Eto 2.7).
+       GhJSON is net7-only and serves two developer commands, so it is left out of this leg (#if NETFRAMEWORK).
+       WebView2: Rhino 7's Eto.Wpf 2.7 already contains WebView2Handler, built against the WebView2 SDK
+       1.0.1020.30, but Rhino 7 does not ship that SDK. Dwight carries exactly that version: the managed
+       Core/Wpf assemblies are embedded by Costura (whose AssemblyResolve hook also answers Eto's request), and
+       the native x64 WebView2Loader.dll ships beside Dwight.gha and is preloaded by WebViewSupport. The
+       package's own build targets are excluded so they place nothing. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Grasshopper" Version="7.38.24338.17001" ExcludeAssets="runtime" />
+    <PackageReference Include="Eto.Forms" Version="2.7.5" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.1020.30" ExcludeAssets="build;buildTransitive" GeneratePathProperty="true" />
+    <PackageReference Include="BrotliSharpLib" Version="0.3.3" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.IO.Compression" />
+    <None Include="$(PkgMicrosoft_Web_WebView2)\runtimes\win-x64\native\WebView2Loader.dll" Link="WebView2Loader.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
@@ -61,6 +81,12 @@
     <EmbeddedResource Include="Resources\dock-shell.html" LogicalName="Dwight.DockShell.html" />
     <!-- The settings surface (Plan 4): provider/model/theme/key on the shared shell. -->
     <EmbeddedResource Include="Resources\settings.html" LogicalName="Dwight.Settings.html" />
+    <!-- Brief GN: the skill library, one folder per skill; logical names Dwight.Skills/<skill>/<path> (SkillLibrary reads them). -->
+    <EmbeddedResource Include="Skills\**\*.md" LogicalName="Dwight.Skills/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- dwight-mcp.exe, the launcher Claude Desktop starts (Dwight.McpLauncher, net48, one file). Built first through the project
+         reference below and carried inside Dwight.gha, so the package ships no extra file; "Connect Claude Desktop" writes it out. -->
+    <EmbeddedResource Include="..\Dwight.McpLauncher\bin\$(Configuration)\net48\dwight-mcp.exe" LogicalName="Dwight.McpLauncher.exe" />
+    <EmbeddedResource Include="Resources\dwight-mcpb-icon.png" LogicalName="Dwight.McpbIcon.png" />
     <!-- Report a problem: the diagnostic block and two buttons, on the same shell. -->
     <EmbeddedResource Include="Resources\feedback.html" LogicalName="Dwight.Feedback.html" />
     <EmbeddedResource Include="Resources\note.html" LogicalName="Dwight.Note.html" />
@@ -73,26 +99,90 @@
   </ItemGroup>
 
   <!-- WinForms is needed for the canvas menu (ToolStripMenuItem) and later Eto popups. -->
-  <PropertyGroup Condition="$(TargetFramework.Contains('-windows')) or $(TargetFramework.StartsWith('net4'))">
+  <!-- net48 references System.Windows.Forms directly (above): the WindowsDesktop SDK is a .NET Core concept. -->
+  <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
 
-  <!-- Dev loop: copy the built .gha (and any dependency DLLs) into Grasshopper's
-       Libraries folder after every build, so testing is just "rebuild, restart Rhino".
+  <!-- Costura's list differs per leg: the net7 leg embeds the GhJSON chain (FodyWeavers.xml, WP-2.5); the net48
+       leg has no GhJSON but must embed the System.* facades that .NET Framework does not carry, so another
+       plug-in's older copy in Rhino 7's single AppDomain cannot win the load, plus the WebView2 SDK. -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48'">
+    <WeaverConfiguration>
+      <Weavers>
+        <Costura>
+          <IncludeAssemblies>
+            Markdig
+            Microsoft.Msagl
+            BrotliSharpLib
+            System.Text.Json
+            System.Text.Encodings.Web
+            System.Memory
+            System.Buffers
+            System.Numerics.Vectors
+            System.Runtime.CompilerServices.Unsafe
+            System.Threading.Tasks.Extensions
+            System.ValueTuple
+            Microsoft.Bcl.AsyncInterfaces
+            Microsoft.Web.WebView2.Core
+            Microsoft.Web.WebView2.Wpf
+            Microsoft.Web.WebView2.WinForms
+          </IncludeAssemblies>
+        </Costura>
+      </Weavers>
+    </WeaverConfiguration>
+  </PropertyGroup>
+
+  <!-- Dev loop: after every build, put each leg into ITS OWN Rhino's package folder, as Rhino's Package Manager would:
+         net8.0-windows -> %APPDATA%\McNeel\Rhinoceros\packages\8.0\Dwight\<version>-dev\   (Rhino 8 reads it)
+         net48          -> %APPDATA%\McNeel\Rhinoceros\packages\7.0\Dwight\<version>-dev\   (Rhino 7 reads it)
+       with the version folder's manifest.yml and the package's manifest.txt naming "<version>-dev" (a valid semver, which Yak parses) as the active version, so
+       Rhino 7 and Rhino 8 can be open at once, each with its own build. Grasshopper's Libraries folder is NOT used any
+       more: Rhino 7 and Rhino 8 both read it, so a build there loads in the wrong Rhino (the Rhino 7 spike, 12 Dec).
+       A Dwight left in Libraries would load twice in Rhino 8, so the target warns if it finds one.
+       A dev deploy makes the -dev version the active one even over a Package-Manager install of Dwight on the same machine.
        WP-5: gated OFF in CI ('$(CI)' != 'true') - there is no Grasshopper on the runner and no reason to
        write to a user profile. A locked .gha (Rhino open) surfaces as a clear WARNING (WarnAndContinue), not
        a silent skip that leaves a stale deploy. -->
-  <Target Name="DeployToGrasshopperLibraries" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT' and '$(CI)' != 'true'">
+  <Target Name="DeployToRhinoPackages" AfterTargets="Build" Condition="'$(OS)' == 'Windows_NT' and '$(CI)' != 'true'">
     <PropertyGroup>
-      <DwightDeployDir>$(APPDATA)\Grasshopper\Libraries\Dwight</DwightDeployDir>
+      <DwightRhinoVersion Condition="'$(TargetFramework)' == 'net48'">7.0</DwightRhinoVersion>
+      <DwightRhinoVersion Condition="'$(TargetFramework)' != 'net48'">8.0</DwightRhinoVersion>
+      <!-- Rhino 9 loads the same net8.0-windows build; its package folder gets a copy when Rhino 9's folder exists (v1.1). -->
+      <DwightPackageDir9>$(APPDATA)\McNeel\Rhinoceros\packages\9.0\Dwight</DwightPackageDir9>
+      <DwightPackageDir>$(APPDATA)\McNeel\Rhinoceros\packages\$(DwightRhinoVersion)\Dwight</DwightPackageDir>
+      <!-- The dev version sorts ABOVE the release it builds on (1.0.2 -> 1.0.3-dev): Rhino's Package Manager reads 1.0.2-dev as
+           older than an installed 1.0.2 and swapped the release back in at startup (seen 12 December). -->
+      <DwightDevVersion>$([System.Version]::Parse($(Version)).Major).$([System.Version]::Parse($(Version)).Minor).$([MSBuild]::Add($([System.Version]::Parse($(Version)).Build), 1))-dev</DwightDevVersion>
+      <DwightDeployDir>$(DwightPackageDir)\$(DwightDevVersion)</DwightDeployDir>
+      <DwightOldLibrariesDir>$(APPDATA)\Grasshopper\Libraries\Dwight</DwightOldLibrariesDir>
+      <DwightDevManifest>---
+name: Dwight
+version: $(DwightDevVersion)
+authors:
+  - Tharun Eswar
+description: Dwight developer build ($(TargetFramework)), deployed by the csproj. Not a release.
+</DwightDevManifest>
     </PropertyGroup>
     <ItemGroup>
       <DwightDeployFiles Include="$(TargetDir)*.gha" />
       <DwightDeployFiles Include="$(TargetDir)*.dll" />
     </ItemGroup>
     <MakeDir Directories="$(DwightDeployDir)" />
-    <Message Importance="high" Text="Dwight: deploying $(TargetFileName) to $(DwightDeployDir) (close Rhino first if the .gha is locked)." />
+    <Message Importance="high" Text="Dwight: deploying $(TargetFileName) ($(TargetFramework)) to $(DwightDeployDir) for Rhino $(DwightRhinoVersion) (close that Rhino first if the .gha is locked)." />
     <Copy SourceFiles="@(DwightDeployFiles)" DestinationFolder="$(DwightDeployDir)" SkipUnchangedFiles="true" Retries="0" ContinueOnError="WarnAndContinue" />
+    <WriteLinesToFile File="$(DwightDeployDir)\manifest.yml" Lines="$(DwightDevManifest)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(DwightPackageDir)\manifest.txt" Lines="$(DwightDevVersion)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <MakeDir Condition="'$(TargetFramework)' != 'net48' and Exists('$(APPDATA)\McNeel\Rhinoceros\packages\9.0')" Directories="$(DwightPackageDir9)\$(DwightDevVersion)" />
+    <Copy Condition="'$(TargetFramework)' != 'net48' and Exists('$(APPDATA)\McNeel\Rhinoceros\packages\9.0')" SourceFiles="@(DwightDeployFiles)" DestinationFolder="$(DwightPackageDir9)\$(DwightDevVersion)" SkipUnchangedFiles="true" Retries="0" ContinueOnError="WarnAndContinue" />
+    <WriteLinesToFile Condition="'$(TargetFramework)' != 'net48' and Exists('$(APPDATA)\McNeel\Rhinoceros\packages\9.0')" File="$(DwightPackageDir9)\$(DwightDevVersion)\manifest.yml" Lines="$(DwightDevManifest)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile Condition="'$(TargetFramework)' != 'net48' and Exists('$(APPDATA)\McNeel\Rhinoceros\packages\9.0')" File="$(DwightPackageDir9)\manifest.txt" Lines="$(DwightDevVersion)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Warning Condition="Exists('$(DwightOldLibrariesDir)\Dwight.gha')" Text="Dwight: a Dwight.gha is still in $(DwightOldLibrariesDir). Rhino 7 and Rhino 8 both load that folder, so Dwight would load twice. Move that folder out; builds now deploy to the Rhino package folders." />
   </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Dwight.McpLauncher\Dwight.McpLauncher.csproj" ReferenceOutputAssembly="false" Private="false"
+                      SkipGetTargetFrameworkProperties="true" SetTargetFramework="TargetFramework=net48" />
+  </ItemGroup>
 
 </Project>

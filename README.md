@@ -1,14 +1,18 @@
 # Dwight
 
-Dwight is a [Grasshopper](https://www.rhino3d.com/features/#grasshopper) plugin for Rhino 8 that adds five tools to the canvas: Explain, Diagnose, Reorganise, Simplify and Build. Select components, press **Ctrl+Shift+Right-click**, and pick a tool. Each tool does its exact work in code and uses a language model for the one part that needs judgement, on your own API key or fully local with Ollama.
+Dwight is a [Grasshopper](https://www.rhino3d.com/features/#grasshopper) plugin for Rhino 7, 8 and 9 that adds five tools to the canvas: Explain, Diagnose, Reorganise, Simplify and Build. Select components, press **Ctrl+Shift+Right-click**, and pick a tool. Each tool does its exact work in code and uses a language model for the one part that needs judgement: on your own API key, fully local with Ollama, or routed through your own Claude Code or Codex.
 
-The plugin computes every id, coordinate and check. Every change to your definition sits behind a consent card and one Ctrl-Z; Full control, off by default, is the one exception. Open source, Apache 2.0.
+Dwight can also open Grasshopper and Rhino to an app you already use. Turn on MCP mode and Claude Code, Codex or Claude Desktop can read, build and change your definition with Dwight's 38 tools.
+
+The plugin computes every id, coordinate and check. Every change to your definition is one Ctrl-Z and reports what it changed; Reorganise and Simplify show you their result before they keep it. Open source, Apache 2.0.
 
 [![The Ctrl+Shift+Right-click menu on a Grasshopper canvas: Explain, Diagnose, Reorganise, Simplify and Build, each beside the question it answers](docs/public/assets/dwight-hero.png)](https://dwight.tha.run/)
 
 The picture opens [dwight.tha.run](https://dwight.tha.run/), where the film of the five tools plays.
 
-> **Status: released, version 1.0.2 (8 November 2026).** Windows and Rhino 8.24 or later. Rhino 7 is not supported. Known limits, including that converting to a script is experimental and that a build on a local model may time out, are in [`docs/public/known-limitations.md`](docs/public/known-limitations.md).
+Questions and discussion: [the thread on the McNeel forum](https://discourse.mcneel.com/t/dwight-a-tool-based-ai-helper-inside-the-grasshopper-canvas/224407).
+
+> **Status: released, version 1.1.0.** Windows; Rhino 7, Rhino 8.24 or later, and Rhino 9. What is new is in the [changelog](docs/public/changelog.md). Known limits, including that converting to a script is experimental and that a build on a local model may time out, are in [`docs/public/known-limitations.md`](docs/public/known-limitations.md).
 
 ## The five tools
 
@@ -18,7 +22,7 @@ The picture opens [dwight.tha.run](https://dwight.tha.run/), where the film of t
 | **Diagnose** | "Why is this broken or empty?" A deterministic fault scan that traces each fault to its root cause, then explains it. Changes nothing. |
 | **Reorganise** | "Clean this up so I can read it." Regions found from the wiring, named, grouped and laid out. Never changes logic: a behaviour fingerprint is checked before the layout is kept. |
 | **Simplify** | "Make this better or smaller." Better logic as a selectable set of verified changes, or collapse the selection into one C# or Python script (experimental). Always shown to you first. |
-| **Build** | "Help me build or extend this." A conversation that reads your definition, plans regions, builds and rebuilds them with a verdict on every change, changes one slider or panel, rewires or deletes existing components you tick, and edits one script, each behind a consent card and one Ctrl-Z. |
+| **Build** | "Help me build or extend this." A conversation with the same 38 tools an outside app gets over MCP: it reads the definition, places and wires components, sets values, writes and runs C# and Python scripts, reaches into Rhino, tests and checks its own work. Each change is one Ctrl-Z. |
 
 The read-only tools (Explain, Diagnose) are always safe to reach for. Detail is in [`docs/public/verbs.md`](docs/public/verbs.md) and [`docs/public/build.md`](docs/public/build.md).
 
@@ -56,11 +60,19 @@ The chat after two cards, each approved by you: nine components placed as Spot 6
 
 ## Install
 
-1. Windows and Rhino 8.24 or later. Rhino 7 and macOS are not supported.
-2. Install **Dwight** from Rhino's package manager (`_PackageManager`), or download a release and copy `Dwight.gha` and the DLLs beside it into `%APPDATA%\Grasshopper\Libraries\Dwight\`.
-3. Restart Rhino, open Grasshopper, choose **Dwight > Settings...**, pick a provider and paste your key.
+1. Windows, and Rhino 7, Rhino 8.24 or later, or Rhino 9. macOS is not supported.
+2. Install **Dwight** from Rhino's package manager (`_PackageManager`). Rhino 7 has its own package; Rhino 8 and 9 share one.
+3. Restart Rhino and open Grasshopper. The tour's **Set up** step asks what Dwight runs on: your API key, your Claude Code or your Codex. You can change it later under **Dwight > Settings...**.
 
 Full steps: [`docs/public/install.md`](docs/public/install.md). What changed in each version: [`docs/public/changelog.md`](docs/public/changelog.md).
+
+## Run on: API key, Claude Code or Codex
+
+**Run on** in Settings chooses what answers Dwight's tools. **API key** calls your provider with your own key (below). **Claude Code** and **Codex** route Dwight through the app you have installed and signed in to, so Dwight never asks for a key or a sign-in of its own. See [`docs/public/providers-and-keys.md`](docs/public/providers-and-keys.md).
+
+## MCP mode: connect an outside app
+
+Turn on **MCP mode** under **Dwight > Settings... > MCP** and click **Connect** beside Claude Code, Codex or Claude Desktop. Dwight installs a small relay for your Windows account; no admin rights and no token to paste. One entry reaches every open Rhino. The dock's **Activity** view shows each call the app makes, and an app and Dwight never change the canvas at the same time. See [`docs/public/mcp.md`](docs/public/mcp.md).
 
 ## Providers and keys
 
@@ -76,14 +88,14 @@ The governing rule: **the language model supplies semantic judgement; the plugin
 
 ## Build and test
 
-Requires the .NET SDK pinned in [`global.json`](global.json) (the plugin targets `net7.0-windows`) and, to run it, Rhino 8.24 or later. The headless test projects need no Rhino.
+Requires the .NET SDK pinned in [`global.json`](global.json) (the plugin targets `net8.0-windows` for Rhino 8 and 9 and `net48` for Rhino 7) and, to run it, one of those Rhinos. The headless test projects need no Rhino.
 
 ```
 dotnet build Dwight.sln -p:CI=true    # builds everything without touching your Grasshopper install
 dotnet test  Dwight.sln               # all eight headless test projects
 ```
 
-A plain `dotnet build` also copies `Dwight.gha` and its dependency DLLs into `%APPDATA%\Grasshopper\Libraries\Dwight\`; close Rhino first so the copy can land. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the CI gates and the rules a change follows.
+A plain `dotnet build` also copies each build into its own Rhino's package folder, `%APPDATA%\McNeel\Rhinoceros\packages\<7.0|8.0|9.0>\Dwight\<version>-dev\`; close Rhino first so the copy can land. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for the CI gates and the rules a change follows.
 
 ## Reporting a problem
 

@@ -383,6 +383,21 @@ tbody td:first-child{font:var(--type-label) var(--font-body);color:var(--text)}
 .chathdr .linecost:hover{color:var(--text)}
 .chathdr .linecost.live{color:var(--thinking-ink)}
 .chathdr .icons{flex:none;display:flex;align-items:center}
+.chathdr .projchip{flex:none;max-width:40%;min-height:var(--control-h-sm);padding:0 var(--space-xs);font:var(--type-caption) var(--font-mono);color:var(--subtle);background:transparent;border:var(--border-w) solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.chathdr .projchip:hover{color:var(--text);border-color:var(--border-strong)}
+.chathdr .projchip.incog{color:var(--text);border-style:dashed}
+.projcard{margin:var(--space-s) 0;padding:var(--space-s);border:var(--border-w) solid var(--border);background:var(--raised)}
+.projcard .pclead{font:var(--type-caption) var(--font-body);color:var(--text);margin-bottom:var(--space-xs)}
+.projcard .pcrow{display:flex;flex-wrap:wrap;gap:var(--space-xs);align-items:center}
+.projcard .pcname{flex:1 1 120px;min-width:0;min-height:var(--control-h-sm);padding:0 var(--space-xs);font:var(--type-control) var(--font-body);color:var(--text);background:var(--inset);border:var(--border-w) solid var(--border)}
+.memchip{display:flex;align-items:center;gap:var(--space-xs);margin:var(--space-xs) 0;font:var(--type-caption) var(--font-mono);color:var(--subtle)}
+.memchip .mclbl{flex:1;min-width:0}
+.resume{margin:var(--space-s);padding:var(--space-s);border:var(--border-w) solid var(--border);background:var(--raised)}
+.resume .rh{font:var(--type-label) var(--font-body);color:var(--text);margin-bottom:var(--space-xs)}
+.resume .rnote{font:var(--type-caption) var(--font-body);color:var(--text);white-space:pre-wrap;margin-bottom:var(--space-xs)}
+.resume .rch{list-style:none;margin:0 0 var(--space-s);padding:0}
+.resume .rch li{display:flex;gap:var(--space-xs);font:var(--type-caption) var(--font-mono);color:var(--subtle)}
+.resume .rch .rcw{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chathdr .chipmenu{position:absolute;right:0;bottom:100%;margin-bottom:var(--space-xs);z-index:20;min-width:190px;max-width:100%;max-height:60vh;overflow:auto;padding:var(--space-xs) 0;background:var(--raised);border:var(--border-w) solid var(--border-strong);box-shadow:var(--shadow-card)}
 .chathdr .chipmenu .it{display:block;width:100%;min-height:var(--control-h-sm);padding:0 var(--space-s);text-align:left;font:var(--type-control) var(--font-mono);color:var(--text);background:transparent;border:0;cursor:pointer}
 .chathdr .chipmenu .it:hover{background:var(--accent-tint)}
@@ -465,25 +480,30 @@ tbody td:first-child{font:var(--type-label) var(--font-body);color:var(--text)}
 .sw[aria-checked="true"]{background:var(--accent);border-color:var(--accent)}
 .sw[aria-checked="true"] i{left:19px;background:var(--accent-inverse)}
 .swsent{margin:var(--space-xs) 0 0}
-/* The rail: icons at rest, the names over the content on hover or keyboard focus so nothing jumps, and pinned open from its foot. */
+/* Settings' sidebar (Tharun, 18 Dec, after Claude Desktop's): always named, a search at its top, the verbs' pages in one Tools fold. */
 .navwrap{flex:1;display:flex;min-height:0}
 .navwrap .form{flex:1;min-width:0;min-height:0}
 .navtitle{margin:0 0 var(--space-m);font:var(--type-title) var(--font-body);color:var(--text)}
 .pane>.hint,.form>.hint{margin:0 0 var(--space-m)}
-.field .hint{margin:var(--space-xs) 0 0}
-.railslot{position:relative;flex:none;width:var(--rail)}
-.railslot.pinned{width:var(--rail-open)}
-.railin{position:absolute;top:0;bottom:0;left:0;z-index:20;display:flex;flex-direction:column;justify-content:space-between;width:var(--rail);padding:var(--space-s) var(--space-xs) var(--space-s) var(--space-s);overflow:hidden;background:var(--bar);border-right:var(--border-w) solid var(--border)}
-.railin:hover,.railin:has(:focus-visible){width:var(--rail-open);box-shadow:var(--shadow-card)}
-.railin:hover{transition:width var(--dur-fast) var(--ease-out) var(--dur-base)}
-.railslot.pinned .railin{width:var(--rail-open);box-shadow:none;transition:none}
+.side{flex:none;display:flex;flex-direction:column;gap:var(--space-m);width:var(--side);padding:var(--space-m) var(--space-s);overflow-y:auto;background:var(--bar);border-right:var(--border-w) solid var(--border)}
+.sidesearch{display:flex;align-items:center;gap:var(--space-xs);height:var(--control-h);padding:0 var(--space-s);color:var(--subtle);background:var(--inset);border:var(--border-w) solid var(--border)}
+.sidesearch:focus-within{border-color:var(--accent)}
+.sidesearch input{flex:1;min-width:0;height:100%;padding:0;font:var(--type-control) var(--font-body);color:var(--text);background:transparent;border:0;outline:0}
 .raillist{display:flex;flex-direction:column;gap:var(--space-2xs)}
-.railitem{flex:none;display:flex;align-items:center;gap:var(--space-s);width:var(--control-h);height:var(--control-h);padding:0 var(--space-s);overflow:hidden;text-align:left;font:var(--type-body) var(--font-body);color:var(--body);background:transparent;border:0;cursor:pointer}
-.railin:hover .railitem,.railin:has(:focus-visible) .railitem,.railslot.pinned .railitem{width:100%}
+.railitem{flex:none;display:flex;align-items:center;gap:var(--space-s);width:100%;height:var(--control-h);padding:0 var(--space-s);overflow:hidden;text-align:left;font:var(--type-body) var(--font-body);color:var(--body);background:transparent;border:0;cursor:pointer}
 .railitem:hover{color:var(--text);background:var(--accent-tint)}
 .railitem.on,.railitem.on:hover{color:var(--accent-inverse);background:var(--accent)}
-.railpin[aria-pressed="true"]{color:var(--accent-ink)}
-.railword{white-space:nowrap}
+.railword{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.railfold .foldcaret{color:var(--subtle);transition:transform var(--dur-fast) var(--ease-out)}
+.railfold[aria-expanded="false"] .foldcaret{transform:rotate(-90deg)}
+.railsub{display:flex;flex-direction:column;gap:var(--space-2xs);margin-left:var(--space-m);padding-left:var(--space-xs);border-left:var(--border-w) solid var(--border)}
+.railsub[hidden],.railitem[hidden]{display:none}
+.searchhit{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-2xs);width:100%;padding:var(--space-s);text-align:left;background:transparent;border:0;border-bottom:var(--border-w) solid var(--border);cursor:pointer}
+.searchhit:hover,.searchhit:focus-visible{background:var(--accent-tint)}
+.searchname{font:var(--type-label) var(--font-body);color:var(--text)}
+.searchwhere{font:var(--type-caption) var(--font-body);color:var(--subtle)}
+.field.found{animation:found var(--dur-slow) var(--ease-out) 2}
+@keyframes found{50%{background:var(--accent-tint)}}
 .dd-sel .dd-txt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dd-sel .dd-car{flex:none;margin-left:var(--space-xs);color:var(--subtle)}
 .hintgap{margin-top:var(--space-xs)}
@@ -520,8 +540,10 @@ tbody td:first-child{font:var(--type-label) var(--font-body);color:var(--text)}
 .dbody{display:none;flex-direction:column;flex:1;min-height:0}
 /* The home page's title bar is the same .titlebar as a conversation's. The back arrow stands where the mark stands, so "Dwight" stays in one place in every view. */
 .dhead .navbtn{display:none}
-body.timeline .dhead .navbtn,body.notes .dhead .navbtn{display:inline-grid}
-body.open.timeline .dhead .mark,body.timeline .dhead .tlbtn,body.open.notes .dhead .mark,body.notes .dhead .nbtn{display:none}
+body.timeline .dhead .navbtn,body.notes .dhead .navbtn,body.activity .dhead .navbtn{display:inline-grid}
+body.open.timeline .dhead .mark,body.timeline .dhead .tlbtn,body.open.notes .dhead .mark,body.notes .dhead .nbtn,body.open.activity .dhead .mark,body.activity .dhead .abtn{display:none}
+.dhead .abtn{position:relative}
+.dhead .abtn[hidden]{display:none}
 /* Brief ED: the Notes icon carries the file's count while its pane is closed. */
 .dhead .nbtn{position:relative}
 .nbadge{position:absolute;top:0;right:0;min-width:var(--icon-sm);padding:0 var(--space-2xs);font:var(--type-caption-strong) var(--font-mono);color:var(--accent-inverse);background:var(--accent-ink);text-align:center}
@@ -550,8 +572,8 @@ html[data-chip="done"] body:not(.open) .dock::after{content:"";position:absolute
 .noteread[hidden],.noteedit[hidden],.foot .btn[hidden],.notepin[hidden]{display:none}
 .notepin{margin-top:var(--space-xs)}
 .dset{flex:none;padding:0 var(--space-m);border-bottom:var(--border-w) solid var(--border)}
-.dtimeline,.dnotelist,body.timeline .dlist,body.notes .dlist{display:none}
-body.timeline .dtimeline,body.notes .dnotelist{display:block}
+.dtimeline,.dnotelist,.dactlist,body.timeline .dlist,body.notes .dlist,body.activity .dlist{display:none}
+body.timeline .dtimeline,body.notes .dnotelist,body.activity .dactlist{display:block}
 .dock-empty{padding:var(--space-l);text-align:center;font:var(--type-caption) var(--font-mono);color:var(--subtle)}
 /* A command's row. A failed or stopped run is kept and must never read like one that landed: the icon drops to an outline and the row carries its state as a tag. */
 .rec{display:flex;align-items:center;gap:var(--space-s);width:100%;padding:var(--space-s) var(--space-m);text-align:left;background:transparent;border:0;border-bottom:var(--border-w) solid var(--border);cursor:pointer}

@@ -108,6 +108,7 @@ namespace Dwight
     private static string CostLine(ModelInfo model, StoredSpend spend)
     {
       if (spend == null || model == null) return "";
+      if (Dwight.Codex.CodexMode.On) return "On " + (Dwight.Codex.CodexMode.ModelName() ?? "Codex") + ", on your ChatGPT plan.";   // Rhino check of 17 Dec
       if (model.IsLocal) return "Free, on " + model.DisplayName + ".";
       if (spend.Cents == null) return "On " + model.DisplayName + ".";
       var cents = spend.Cents.Value;
@@ -135,7 +136,7 @@ namespace Dwight
       var deck = panel?.Deck;
       var model = panel?.LearnModel;
       if (deck == null || deck.Reopened || model == null) return;
-      if (DwightSession.IsBusy) { DwightToast.Show("Dwight is already on a task"); return; }
+      if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
       var doc = Instances.ActiveCanvas?.Document;
       var guids = panel.WalkSource?.ToList() ?? new List<Guid>();
       var graph = DwightGraph.Build(doc, guids);

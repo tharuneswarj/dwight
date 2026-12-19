@@ -2,6 +2,26 @@
 
 Each limit below is where it is for a stated reason. None is a date; a limit moves when a measurement moves it.
 
+## Rhino 7 runs C# 5 and no Python
+
+On Rhino 7, Grasshopper compiles C# with the .NET Framework's own compiler, which knows C# 5, so a script written there cannot use newer syntax; Dwight tells the model so. Rhino 7 has no Python 3 script component, so `gh_run_python` is not offered there.
+
+## A command that stops on a question
+
+`rh_command` reports a dialog or a prompt that waits more than 15 seconds, but it cannot answer a Yes/No prompt in Rhino's command line. Answer it in Rhino, or press Esc.
+
+## A script's other changes are not one Ctrl-Z
+
+`gh_run_csharp` and `gh_run_python` can change anything in the open documents. Ctrl-Z removes what a script added to the canvas; anything else it changed is not on Grasshopper's undo stack. `rh_run_csharp` is one Rhino undo step for the objects it adds, deletes or changes.
+
+## Projects and memory are a preview
+
+They are off until you turn them on, and their files and screens may change in the next version.
+
+## The relay and the extension are not signed
+
+`dwight-mcp.exe` and `Dwight.mcpb` carry no code signature. Dwight writes the relay itself, so Windows shows no download warning for it; Claude Desktop says a file-installed extension is not verified by Anthropic.
+
 ## Simplify to-script is experimental
 
 On the project's evaluation (48 real sub-selections of a 205-component definition, Claude Sonnet, temperature 0), converting a selection to a script **compiled 87.5% of the time and was verified equal to the originals 39.6% of the time.** The bar for removing the "experimental" label was 60% verified, and no change tried moved the number. In an earlier run a different model scored about the same (38% against 34%), so the limit is not the model's; it sits in what the model is told about the graph.
@@ -35,9 +55,12 @@ The 25 October runs used one small definition, and the refusal path for a damage
 
 ## Platform
 
-Windows, Rhino 8.24 or later. Rhino 7 is not supported, and macOS is not supported (keys are held in the Windows Credential Manager).
+Windows, with Rhino 7, Rhino 8.24 or later, or Rhino 9. macOS is not supported (keys are held in the Windows Credential Manager).
 
-## What the chat does not do in v1
+## What the card-based chat does not do
+
+The limits below are the 1.0 chat's, which you get with `"ChatTools": "guarded"` in `settings.json`. The 1.1 chat works with the direct tools by default and does not have them: it reaches Rhino, runs scripts and changes existing components itself, each change one Ctrl-Z ([mcp.md](mcp.md) lists the tools).
+
 
 - **The only scripts it writes are Rhino 8 C# Script and Python 3 Script components.** A build can place one with its source, and the complete source is shown on the card before anything runs. The older GhPython and VB/C# script components are not offered.
 - **It changes existing wiring and components only through one tickable card.** Each wire it adds or removes, and each component it deletes, is its own row you can untick, and it does not touch anything you did not tick. One card holds at most 40 rows; for more, it asks you to take the first 40 and ask again for the rest. A build on its own only connects what that build places (and a rebuild reconnects what it removed).
@@ -68,7 +91,7 @@ Dwight checks that every component it names is on your canvas, verifies every ch
 
 ## MCP
 
-Dwight has no MCP server in v1. The chat's tool set is defined as data, so an MCP server could expose the same tools; none ships and none is configurable.
+MCP mode serves Dwight's tools to an outside app on this machine only, and is off until you turn it on. Over MCP Dwight raises no card: the app's own approvals are the gate. What it is, how to connect and what an app can and cannot do are in [mcp.md](mcp.md).
 
 ## Reorganise and Simplify scope
 

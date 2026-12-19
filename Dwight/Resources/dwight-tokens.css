@@ -108,7 +108,7 @@
   --space-spine:calc(var(--space-m) + var(--icon) + var(--space-xs));   /* the timeline's words start here, clear of its spine and marks */
 
   /* controls */
-  --control-h:32px; --control-h-sm:24px; --bar-h:46px; --text-max:128px; --tag-col:88px; --num-col:40.5px; --rail:48px; --rail-open:120px; --radius-switch:999px;
+  --control-h:32px; --control-h-sm:24px; --bar-h:46px; --text-max:128px; --tag-col:88px; --num-col:40.5px; --side:156px; --radius-switch:999px;
   --icon:16px; --icon-sm:12px; --icon-stroke:1.75; --dot:8px; --bullet:4px;
   --mark:24px; --mark-sm:16px; --mark-lg:32px;
   --border-w:1px; --border-w-strong:2px; --scrollbar:8px;

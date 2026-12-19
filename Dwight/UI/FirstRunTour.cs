@@ -109,7 +109,7 @@ namespace Dwight.UI
         try { _web.Focus(); } catch { }
         Exec("try{ dwightTourFocus(); }catch(e){}");
       };
-      _web.MessageReceived += (s, e) => Handle(e.Message);
+      WebViewSupport.OnMessage(_web, Handle);
       _web.DocumentTitleChanged += (s, e) => { var t = e.Title; if (!string.IsNullOrEmpty(t) && t.StartsWith("dwight:", StringComparison.Ordinal)) Handle(t.Substring(7)); };
       Content = _web;
 
@@ -123,7 +123,24 @@ namespace Dwight.UI
     }
 
     private void PushInit() =>
-      Run($"dwightTourInit({Js(FirstRunCore.InitJson(DwightVerbs.All, DwightChord.Label, NeedsKey(), FirstRunCore.DocsUrl, FirstRunCore.KeysUrl, ConsentPicture()))})");
+      Run($"dwightTourInit({Js(FirstRunCore.InitJson(DwightVerbs.All, DwightChord.Label, NeedsKey(), FirstRunCore.DocsUrl, FirstRunCore.KeysUrl, ConsentPicture(), Engine(),
+        Found(() => Dwight.ClaudeCode.ClaudeCodeMode.Exe()), Found(() => Dwight.Codex.CodexMode.Exe()), McpFound()))})");
+
+    /// <summary>Brief GS: is it installed here? A locator's answer, file checks only.</summary>
+    private static bool Found(Func<string> exe)
+    {
+      try { return !string.IsNullOrEmpty(exe()); } catch { return false; }
+    }
+
+    private static System.Text.Json.Nodes.JsonObject McpFound()
+    {
+      try { return Dwight.Mcp.McpHost.FoundJson(); } catch { return null; }
+    }
+
+    private static string Engine()
+    {
+      try { return DwightSettings.Current.Engine; } catch { return null; }
+    }
 
     /// <summary>What the last step draws of the build consent card: ConsentCard's OWN title and the first sentence
     /// of its OWN authority line for one region, so the picture is the card and cannot drift from it (#315). The
@@ -187,6 +204,15 @@ namespace Dwight.UI
           if (cmd == "finish") { Close(); DwightDock.DrawAttention(); return; }
           if (cmd == "settings") { Close(); DwightCanvasPopup.Safe(() => DwightSettingsPanel.OpenAtKey()); return; }   // "Add your API key": where the key goes, with the field open
           if (cmd == "docs" || cmd == "keys") { OpenLink(cmd); return; }   // Documentation; Brief EN's "How to get a key"
+          // Streamline redesign (17 Dec): the Set up step's Run on choice, saved the way Settings' Run on saves it, and its MCP settings link.
+          if (cmd == "runon:apikey" || cmd == "runon:claudecode" || cmd == "runon:codex")
+          {
+            var st = DwightSettings.Current; st.Engine = Dwight.ClaudeCode.ClaudeCodeMode.Normalise(cmd.Substring(6)); st.Save();
+            if (st.Engine != Dwight.ClaudeCode.ClaudeCodeMode.ClaudeCodeEngine) Dwight.ClaudeCode.ClaudeCodePool.Shutdown();
+            if (st.Engine != Dwight.ClaudeCode.ClaudeCodeMode.CodexEngine) Dwight.Codex.CodexHub.Shutdown();   // Brief GS
+            return;
+          }
+          if (cmd == "settings:MCP") { Close(); DwightCanvasPopup.Safe(() => DwightSettingsPanel.OpenAt("MCP")); return; }
         }
         catch { }
       };

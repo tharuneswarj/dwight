@@ -19,18 +19,34 @@ namespace Dwight.Llm
 
     /// <summary>Brief BT: does this connection put <see cref="LlmRequest.ForceToolName"/> on the wire? False unless an adapter says so
     /// beside the code that makes it true. Ollama's OpenAI endpoint does not accept tool_choice.</summary>
+    #if NETFRAMEWORK
+    bool SendsForcedTool { get; }   // net48 has no default interface members: each provider states it
+    #else
     bool SendsForcedTool => false;
+    #endif
 
     /// <summary>Brief BV: does a forced step keep its reasoning on this connection? False unless an adapter says so: forced plus adaptive thinking has a live
     /// record on Sonnet 5 alone, and a 400 there would lose the card the turn exists to raise. This changes no other adapter's wire.</summary>
+    #if NETFRAMEWORK
+    bool ThinksWhileForced { get; }   // net48 has no default interface members: each provider states it
+    #else
     bool ThinksWhileForced => false;
+    #endif
 
     /// <summary>Brief BZ: does a structured reply arrive as the reply's text, with no tool to answer? It decides how a repair is worded, because "call the tool again" names nothing there.</summary>
+    #if NETFRAMEWORK
+    bool StructuredArrivesAsText { get; }   // net48 has no default interface members: each provider states it
+    #else
     bool StructuredArrivesAsText => false;
+    #endif
 
     /// <summary>Brief BZ: must every earlier message stay as it was sent? Preserved thinking: clearing an earlier tool result invalidates every later thinking block, which is a 400 on an
     /// account created on or after 31 August 2026. False unless an adapter says so.</summary>
+    #if NETFRAMEWORK
+    bool KeepsHistoryAppendOnly { get; }   // net48 has no default interface members: each provider states it
+    #else
     bool KeepsHistoryAppendOnly => false;
+    #endif
 
     /// <summary>One synchronous round-trip. Throws <see cref="LlmException"/> on failure, or
     /// <see cref="OperationCanceledException"/> if <paramref name="cancel"/> fires (Stop/timeout, WP-3.1) -

@@ -5,7 +5,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -22,12 +22,16 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Harness\*.cs" />
+    <Compile Include="..\..\Dwight\Compat\NetFxCompat.cs" Link="linked\Compat\NetFxCompat.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentFrontDoor.cs" Link="linked\Agent\AgentFrontDoor.cs" />
     <Compile Include="..\..\Dwight\Agent\ScreenAsk.cs" Link="linked\Agent\ScreenAsk.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentHostTools.cs" Link="linked\Agent\AgentHostTools.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentIds.cs" Link="linked\Agent\AgentIds.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentLoopCore.cs" Link="linked\Agent\AgentLoopCore.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentToolCatalog.cs" Link="linked\Agent\AgentToolCatalog.cs" />
+    <!-- v1.1 step 1: AgentLoopCore grants the direct gh_ tools to the direct turn, so their names and schemas come too (GH-free). -->
+    <Compile Include="..\..\Dwight\Direct\DirectToolCatalog.cs" Link="linked\Direct\DirectToolCatalog.cs" />
+    <Compile Include="..\..\Dwight\Direct\RhinoReachCore.cs" Link="linked\Direct\RhinoReachCore.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentToolCore.cs" Link="linked\Agent\AgentToolCore.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentTurnDriver.cs" Link="linked\Agent\AgentTurnDriver.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentTypes.cs" Link="linked\Agent\AgentTypes.cs" />
@@ -111,6 +115,7 @@
     <Compile Include="..\..\Dwight\Data\PayloadContract.cs" Link="linked\Data\PayloadContract.cs" />
     <Compile Include="..\..\Dwight\Data\PluginName.cs" Link="linked\Data\PluginName.cs" />
     <Compile Include="..\..\Dwight\Data\ScriptSourceReflect.cs" Link="linked\Data\ScriptSourceReflect.cs" />
+    <Compile Include="..\..\Dwight\Data\LegacyCSharpSource.cs" Link="linked\Data\LegacyCSharpSource.cs" />
     <Compile Include="..\..\Dwight\Data\SolveTimeBucket.cs" Link="linked\Data\SolveTimeBucket.cs" />
     <Compile Include="..\..\Dwight\Data\SourceDiff.cs" Link="linked\Data\SourceDiff.cs" />
     <Compile Include="..\..\Dwight\Data\SourceToken.cs" Link="linked\Data\SourceToken.cs" />
@@ -128,6 +133,7 @@
     <Compile Include="..\..\Dwight\Llm\LlmSchemaCheck.cs" Link="linked\Llm\LlmSchemaCheck.cs" />
     <Compile Include="..\..\Dwight\Llm\LlmTrace.cs" Link="linked\Llm\LlmTrace.cs" />
     <Compile Include="..\..\Dwight\Llm\LlmTypes.cs" Link="linked\Llm\LlmTypes.cs" />
+    <Compile Include="..\..\Dwight\Llm\RhinoHost.cs" Link="linked\Llm\RhinoHost.cs" />
     <Compile Include="..\..\Dwight\Llm\OpenAIProvider.cs" Link="linked\Llm\OpenAIProvider.cs" />
     <Compile Include="..\..\Dwight\Llm\OpenAIResponses.cs" Link="linked\Llm\OpenAIResponses.cs" />
     <Compile Include="..\..\Dwight\Llm\ProviderLimit.cs" Link="linked\Llm\ProviderLimit.cs" />

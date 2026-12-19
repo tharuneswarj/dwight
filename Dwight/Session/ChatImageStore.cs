@@ -31,7 +31,7 @@ namespace Dwight.Session
         if (File.Exists(path)) return stored;
         var tmp = path + ".tmp";
         File.WriteAllBytes(tmp, image.Bytes);
-        File.Move(tmp, path, overwrite: true);
+        FileCompat.MoveOverwrite(tmp, path);
         return stored;
       }
       catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) { return null; }

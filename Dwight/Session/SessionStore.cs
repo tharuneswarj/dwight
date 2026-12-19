@@ -64,7 +64,7 @@ namespace Dwight.Session
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, SessionStoreCore.Write(rec));
         // MoveFileEx(REPLACE_EXISTING) is atomic on one volume, so a reader never sees a torn file.
-        File.Move(tmp, path, overwrite: true);
+        FileCompat.MoveOverwrite(tmp, path);
       }
       catch { }
     }

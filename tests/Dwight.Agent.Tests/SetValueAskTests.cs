@@ -113,6 +113,54 @@ namespace Dwight.Agent.Tests
       Assert.Null(SetValueCore.WayThrough(Slider(0, 100, 40, SliderRounding.Integer, 0), Slider(0, 1, 1, SliderRounding.Float, 3)));
     }
 
+    // ---- S1 (gate 20 Nov): no "rounding" in the call keeps the slider's own ---------------------------------------
+
+    [Theory]
+    [InlineData("integer", "integer")]
+    [InlineData("even", "even")]
+    [InlineData("odd", "odd")]
+    [InlineData("float", "float")]
+    public void A_CALL_WITHOUT_ROUNDING_KEEPS_THE_SLIDERS_CURRENT_ROUNDING(string current, string expected)
+    {
+      var odd = current == "odd";   // odd bounds must be odd, even bounds even
+      var cur = Slider(odd ? 1 : 0, odd ? 9 : 10, odd ? 3 : 2, R(current), 0);
+      var json = "{\"min\":" + (odd ? 1 : 0) + ",\"max\":" + (odd ? 9 : 10) + ",\"value\":" + (odd ? 5 : 6) + "}";
+      var kept = SetValueCore.KeepRounding(State(json), cur);
+      Assert.Equal(expected, kept["rounding"].GetValue<string>());
+
+      Assert.True(SetValueAsk.Validate(
+        new HandoffSeed { Target = 7, State = State(json) },
+        Alive(7), Live("Number Slider", cur), out var change, out var declared, out _));
+      Assert.Equal(R(expected), declared.Rounding);
+      Assert.EndsWith(", " + expected + ")", change.After);
+    }
+
+    [Fact]
+    public void AN_EXPLICIT_ROUNDING_IS_NEVER_OVERRIDDEN_AND_A_PANEL_IS_LEFT_ALONE()
+    {
+      var cur = Slider(0, 10, 2, SliderRounding.Integer, 0);
+      var explicitState = State("{\"min\":0,\"max\":10,\"value\":2.5,\"rounding\":\"float\"}");
+      Assert.Equal("float", SetValueCore.KeepRounding(explicitState, cur)["rounding"].GetValue<string>());
+
+      var panel = State("{\"text\":\"hi\"}");
+      Assert.Null(SetValueCore.KeepRounding(panel, new BuildState { Kind = BuildStateKind.PanelText, Text = "x" })["rounding"]);
+      Assert.Null(SetValueCore.KeepRounding(panel, null)["rounding"]);
+    }
+
+    [Fact]
+    public void A_VALUE_OFF_THE_KEPT_ROUNDINGS_GRID_IS_REFUSED_LIKE_AN_EXPLICIT_ROUNDING_WITH_THAT_VALUE()
+    {
+      var cur = Slider(0, 10, 2, SliderRounding.Integer, 0);
+      Assert.False(SetValueAsk.Validate(
+        new HandoffSeed { Target = 7, State = State("{\"min\":0,\"max\":10,\"value\":2.5}") },
+        Alive(7), Live("Number Slider", cur), out _, out _, out var kept));
+      Assert.False(SetValueAsk.Validate(
+        new HandoffSeed { Target = 7, State = State("{\"min\":0,\"max\":10,\"value\":2.5,\"rounding\":\"integer\"}") },
+        Alive(7), Live("Number Slider", cur), out _, out _, out var explicitOne));
+      Assert.Equal(ToolErrors.InvalidArgs, kept.Code);
+      Assert.Equal(explicitOne.Message, kept.Message);
+    }
+
     // ---- #683 (6b): the type the card named reaches the click's scope rule ---------------------------------------
 
     [Fact]

@@ -221,7 +221,7 @@ namespace Dwight.Agent.Tests
       var seed = new HandoffSeed { ComponentIds = new List<int> { 1 }, Mode = "hchain" };
       var plan = SeedPlan.From("reorganise", seed, State);
 
-      Assert.Equal(new[] { "compact", "hchain", "vertical", "grid" }, plan.Actions);
+      Assert.Equal(new[] { "flow", "compact", "hchain", "vertical", "grid" }, plan.Actions);
       Assert.Equal("hchain", plan.PreFillMode);
     }
 

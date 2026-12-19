@@ -7,12 +7,23 @@
        Run: dotnet test tests/Dwight.Data.Tests -->
 
   <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
+    <!-- Rhino 7 port, phase 2 (audit #11): on Windows these GH-free tests also run on .NET Framework 4.8, the runtime
+         Rhino 7 runs Dwight on, so the net48 shims (Compat/NetFxCompat.cs) and the Rhino 7 script translator are tested
+         where they serve. Elsewhere (a Linux cloud session, no .NET Framework) net8.0 only. -->
+    <TargetFrameworks Condition="'$(OS)' == 'Windows_NT'">net8.0;net48</TargetFrameworks>
+    <TargetFramework Condition="'$(OS)' != 'Windows_NT'">net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <NoWarn>NETSDK1138</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
@@ -21,6 +32,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\Dwight\Compat\NetFxCompat.cs" Link="data\Compat\NetFxCompat.cs" />
     <Compile Include="..\..\Dwight\Data\BehaviourFingerprintCore.cs" Link="data\BehaviourFingerprintCore.cs" />
     <Compile Include="..\..\Dwight\Data\GeometryDigest.cs" Link="data\GeometryDigest.cs" />
     <!-- #779: the bounded, normalised digest of a script component's SOURCE. GH-free precisely because the
@@ -31,6 +43,7 @@
          so they can be driven against stand-in types. Extracted after the first version of these tests was
          seen to stay GREEN with the guard reverted: it asserted a function beside the reader (#612). -->
     <Compile Include="..\..\Dwight\Data\ScriptSourceReflect.cs" Link="data\ScriptSourceReflect.cs" />
+    <Compile Include="..\..\Dwight\Data\LegacyCSharpSource.cs" Link="data\LegacyCSharpSource.cs" />
     <!-- Phase-9 U20: the diff a user reads before approving an edit to their script. It ORIENTS - the
          complete source is the consent surface and sits below it - so what is tested is whether it finds
          the change where the change is, and whether its counts describe the whole diff or only what fitted. -->

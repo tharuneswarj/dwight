@@ -30,7 +30,42 @@ namespace Dwight.Agent
     /// solution that never ends is reported with what could be read at once, never waited on.</summary>
     private const int SolveWaitMs = 20_000;
 
-    public static void Run(GH_Document doc, string source, string purpose, Action<RunOutcome> done)
+    /// <summary>What one script run gave back: <see cref="Unavailable"/> when nothing ran, else what it printed and raised.</summary>
+    internal sealed class ScriptRun
+    {
+      public string Unavailable, Stdout, Stderr, Exception;
+    }
+
+    public static void Run(GH_Document doc, string source, string purpose, Action<RunOutcome> done) =>
+      RunWith(doc, purpose, d =>
+      {
+        // PROBE FIRST, while nothing has been touched: a Rhino whose runtime moved produces an honest notice, not a half-run script.
+        var route = RhinoPython3.Probe(out var unavailable);
+        if (route == null) return new ScriptRun { Unavailable = unavailable };
+        // U99: the runtime reads the language from the first line, so it is handed the EXECUTABLE source - the approved text with the
+        // "#! python 3" header added when it has none (FullControl.ExecutableSource). Handed the card's text as received, every script
+        // raised CodeLanguageNotFoundException before it ran (discriminated on Rhino.Runtime.Code 8.36.26293). Idempotent: a source that
+        // already carries a header is returned as it is.
+        route.Run(FullControl.ExecutableSource(source), out var stdout, out var stderr, out var exception);
+        // Brief FX gate (12 Dec 2026): in a Rhino where nothing has used Python 3 yet, the runtime has not registered the
+        // language and every script raised CodeLanguageNotFoundException before running a line. Waiting for the language
+        // registry to finish loading Python 3 (PythonWarmup) makes the same call run. The exception is raised before any
+        // user code runs, so one retry after the wait cannot run a line twice.
+        if (PythonWarmup.IsLanguageNotFound(exception) && (PythonWarmup.Ensure() | ScriptLanguageWarmup.Ensure(Dwight.Simplify.ScriptLanguage.Python3)))
+          route.Run(FullControl.ExecutableSource(source), out stdout, out stderr, out exception);
+        // U104: the runtime counts the shebang and the preamble Dwight added, so its positions are rewritten to lines of the source on
+        // the card ("(at [5:1])" is line 5 of what the user read); a position inside Dwight's own lines says so.
+        exception = FullControl.UserPositions(exception, source);
+        return new ScriptRun { Stdout = stdout, Stderr = stderr, Exception = exception };
+      }, done);
+
+    /// <summary>
+    /// The run around any language (v1.1 step 2 part B, run_csharp): inside the document's scheduled solution, snapshot, run
+    /// <paramref name="runner"/>, record ONE undo event for what it added, wait for the solution it caused, report. When the script pushed
+    /// an undo record of its own, Dwight pushes none: two records for one added object made the second Ctrl-Z raise a modal "Undo failed:
+    /// Object could not be found" breakpoint dialog (run_csharp spike S5, 13 Dec 2026, Rhino 8, seen twice).
+    /// </summary>
+    public static void RunWith(GH_Document doc, string purpose, Func<GH_Document, ScriptRun> runner, Action<RunOutcome> done)
     {
       var finished = false;
       Action<RunOutcome> finish = o => { if (finished) return; finished = true; try { done?.Invoke(o); } catch { } };
@@ -43,23 +78,17 @@ namespace Dwight.Agent
         {
           try
           {
-            // PROBE FIRST, while nothing has been touched: a Rhino whose runtime moved produces an honest notice, not a half-run script.
-            var route = RhinoPython3.Probe(out var unavailable);
-            if (route == null) { finish(new RunOutcome { Unavailable = unavailable }); return; }
-
             var before = Snapshot(d);
             var knownBefore = new System.Collections.Generic.HashSet<Guid>(d.Objects.Select(o => o.InstanceGuid));
 
+            var topBefore = TopUndo(d);
             var started = System.Diagnostics.Stopwatch.StartNew();
-            // U99: the runtime reads the language from the first line, so it is handed the EXECUTABLE source - the approved text with the
-            // "#! python 3" header added when it has none (FullControl.ExecutableSource). Handed the card's text as received, every script
-            // raised CodeLanguageNotFoundException before it ran (discriminated on Rhino.Runtime.Code 8.36.26293). Idempotent: a source that
-            // already carries a header is returned as it is.
-            route.Run(FullControl.ExecutableSource(source), out var stdout, out var stderr, out var exception);
+            var ran = runner(d) ?? new ScriptRun { Unavailable = "The script did not report." };
             started.Stop();
-            // U104: the runtime counts the shebang and the preamble Dwight added, so its positions are rewritten to lines of the source on
-            // the card ("(at [5:1])" is line 5 of what the user read); a position inside Dwight's own lines says so.
-            exception = FullControl.UserPositions(exception, source);
+            if (ran.Unavailable != null) { finish(new RunOutcome { Unavailable = ran.Unavailable }); return; }
+            string stdout = ran.Stdout, stderr = ran.Stderr, exception = ran.Exception;
+            var scriptRecorded = TopUndo(d) != topBefore;
+            // A run that added or recorded anything marks the document changed, so closing asks to save (see GhDirect.Change).
 
             // One undo event, named by the purpose, for what the script ADDED. It is recorded straight after the run, before the
             // solution the run causes, so a Ctrl-Z returns the canvas to the objects it had.
@@ -69,7 +98,7 @@ namespace Dwight.Agent
             {
               var added = d.Objects.Where(o => !knownBefore.Contains(o.InstanceGuid)).ToList();
               addedCount = added.Count;
-              if (added.Count > 0)
+              if (added.Count > 0 && !scriptRecorded)
               {
                 // Brief AP: the record's id, kept at the source, with the delta History shows for a Full control run.
                 var now = Snapshot(d);
@@ -80,11 +109,12 @@ namespace Dwight.Agent
             }
             catch { }
 
+            if (addedCount > 0 || scriptRecorded) { try { d.Modified(); } catch { } }
             var immediate = Snapshot(d);
             var outcome = new RunOutcome
             {
               Before = before, After = immediate, Stdout = stdout, Stderr = stderr, Exception = exception, Seconds = started.Elapsed.TotalSeconds,
-              Added = addedCount, RecordId = recordId,
+              Added = addedCount, RecordId = recordId, ScriptRecordedUndo = scriptRecorded,
             };
             // U101: whether the record stands is MEASURED - its id against the top of the undo stack when the run is reported - so the
             // report's Ctrl-Z clause is never said for a record that is not there.
@@ -129,6 +159,11 @@ namespace Dwight.Agent
       {
         finish(new RunOutcome { Unavailable = "Dwight could not schedule the script on Rhino's thread (" + ex.Message + ")." });
       }
+    }
+
+    private static Guid TopUndo(GH_Document d)
+    {
+      try { var top = d.UndoServer?.UndoGuids; return top != null && top.Count > 0 ? top[0] : Guid.Empty; } catch { return Guid.Empty; }
     }
 
     private static string UndoName(string purpose)
@@ -180,6 +215,76 @@ namespace Dwight.Agent
         Errors = errors,
         Fingerprint = fp ?? "",
       };
+    }
+  }
+
+  /// <summary>
+  /// Waits for Rhino's Python 3 language to finish loading, in a session where nothing has used it yet:
+  /// <c>RhinoCode.Languages.WaitStatusComplete(LanguageSpec.Python3)</c>, by reflection. Measured in the Brief FX gate
+  /// (12 Dec 2026, Rhino 8, a C# probe on the canvas): RunScript raised CodeLanguageNotFoundException before, after creating
+  /// a Python 3 Script component and after giving it a source, and ran once this wait returned (about 6 s, once per session).
+  /// Changes nothing in either document. Runs at most once per Rhino session.
+  /// </summary>
+  /// <summary>
+  /// The second warm-up (v1.1 finish, 19 Dec): measured three times on Rhino 8.38 and again in the showreel recording, a fresh Rhino 8
+  /// raised CodeLanguageNotFoundException for both gh_run_python and gh_run_csharp until a C# or Python script component had been placed
+  /// and solved once; waiting on the language registry alone did not help. So, once per language per session and only after that
+  /// exception, Dwight does what the person did: it makes the script component, in a scratch document that is never shown or saved,
+  /// and computes it once. The exception is raised before any user code runs, so the one retry cannot run a line twice.
+  /// </summary>
+  internal static class ScriptLanguageWarmup
+  {
+    private static readonly System.Collections.Generic.HashSet<Dwight.Simplify.ScriptLanguage> Done = new System.Collections.Generic.HashSet<Dwight.Simplify.ScriptLanguage>();
+
+    /// <summary>True when the component was made and computed now (so a retry is worth it).</summary>
+    public static bool Ensure(Dwight.Simplify.ScriptLanguage lang)
+    {
+      lock (Done) { if (!Done.Add(lang)) return false; }
+      GH_Document scratch = null;
+      try
+      {
+        var comp = Dwight.Simplify.ScriptComponentShim.TryCreate(lang, out _);
+        if (comp == null) return false;
+        scratch = new GH_Document();
+        scratch.AddObject(comp, false);
+        comp.CollectData();
+        comp.ComputeData();
+        return true;
+      }
+      catch { return false; }
+      finally
+      {
+        try { if (scratch != null) { scratch.Enabled = false; scratch.RemoveObjects(scratch.Objects.ToList(), false); scratch.Dispose(); } } catch { }
+      }
+    }
+  }
+
+  internal static class PythonWarmup
+  {
+    private static bool _done;
+
+    public static bool IsLanguageNotFound(string exception) =>
+      exception != null && (exception.StartsWith("CodeLanguageNotFoundException", StringComparison.Ordinal)
+        || exception.StartsWith("LanguageMissingException", StringComparison.Ordinal));   // Rhino 9's name for it (measured on 9.1, gate of 19 Dec)
+
+    /// <summary>True when the wait ran now (so a retry is worth it); false when it already ran or could not run.</summary>
+    public static bool Ensure()
+    {
+      if (_done) return false;
+      _done = true;
+      try
+      {
+        var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Rhino.Runtime.Code");
+        var rhinoCode = asm?.GetType("Rhino.Runtime.Code.RhinoCode");
+        var specType = asm?.GetType("Rhino.Runtime.Code.Languages.LanguageSpec");
+        var languages = rhinoCode?.GetProperty("Languages", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+        var python3 = specType?.GetProperty("Python3", BindingFlags.Public | BindingFlags.Static)?.GetValue(null);
+        var wait = languages?.GetType().GetMethod("WaitStatusComplete", new[] { specType });
+        if (python3 == null || wait == null) return false;
+        wait.Invoke(languages, new[] { python3 });
+        return true;
+      }
+      catch { return false; }
     }
   }
 

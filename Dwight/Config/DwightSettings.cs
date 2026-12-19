@@ -19,6 +19,23 @@ namespace Dwight.Config
     /// <summary>The chosen provider (ADR-066). OllamaLocal is the fully-local privacy wedge.</summary>
     public string Provider { get; set; } = DwightConfig.ProviderAnthropic;
 
+    /// <summary>Brief FY (ADR-110): what the four verbs run on - "apikey" (the default: the provider and key above), "claudecode" (the
+    /// user's own installed and signed-in Claude Code) or "codex" (Brief GS: the user's own signed-in Codex). Read through <see cref="Dwight.ClaudeCode.ClaudeCodeMode.Normalise"/>, so a
+    /// hand-edited value is the API key.</summary>
+    public string Engine { get; set; } = Dwight.ClaudeCode.ClaudeCodeMode.ApiKey;
+
+    /// <summary>Brief GM: in Claude Code mode, let the person's own CLAUDE.md files load into Dwight's runs. Off by default: Dwight keeps
+    /// its own memory, and a coding CLAUDE.md does not belong in Grasshopper work. Claude Code's auto memory stays off either way.</summary>
+    public bool ClaudeCodeUseMyClaudeMd { get; set; } = false;
+
+    /// <summary>Brief GS: on Run on: Codex, the model Codex is asked for. Empty: the default of Codex's own model list, never the model in
+    /// the user's Codex config, which may be one their plan does not allow (Tharun's, 17 Dec).</summary>
+    public string CodexModel { get; set; } = "";
+
+    /// <summary>Brief GO: Projects (preview) - Dwight's memory (dw_memory, the preamble at the start of a chat). Off by default in v1.1;
+    /// Brief GP adds the switch. A gate turns it on with the DWIGHT_PROJECTS_PREVIEW=1 variable, never by writing this file.</summary>
+    public bool ProjectsPreview { get; set; } = false;
+
     /// <summary>Cost-posture - the everyday lever (ADR-057): economy / balanced / quality.</summary>
     public string Posture { get; set; } = DwightConfig.PostureBalanced;
 
@@ -50,11 +67,16 @@ namespace Dwight.Config
     /// or "solid" (leave them). Display-only - it never changes what the definition computes.</summary>
     public string ReorganiseWireDisplay { get; set; } = "faint";
 
-    /// <summary>The default Reorganise arrangement (Phase 7 WP-1): "compact" (default, dense forest packing),
-    /// "hchain" (one flow band per component), or "grid" (columns by flow depth). The result panel also offers
-    /// an in-place switcher; this is only the starting choice for a fresh Reorganise. Layout-only - never
-    /// changes what the definition computes.</summary>
-    public string ReorganiseArrangement { get; set; } = "compact";
+    /// <summary>The default Reorganise arrangement (Phase 7 WP-1): "flow" (default from 12 December 2026, the
+    /// rework's one global left-to-right layout with groups as bands), "compact" (dense forest packing), "hchain"
+    /// (one flow band per component), "vertical", or "grid" (columns by flow depth). The result panel also offers
+    /// an in-place switcher; this is only the starting choice for a fresh Reorganise. A settings file that already
+    /// names a mode keeps it. Layout-only - never changes what the definition computes.</summary>
+    public string ReorganiseArrangement { get; set; } = "flow";
+
+    /// <summary>Flow arrangement: line up a group's inputs (sliders, toggles, value lists, unfed panels) in one
+    /// column at its left (default, Tharun's idea in round-log #1412), or put each just before what it feeds.</summary>
+    public bool ReorganiseInputsColumn { get; set; } = true;
 
     /// <summary>How the Scaffold chat builds (U63): "components" (default, every step a component), "scripts" (one script per
     /// region where the logic is algorithmic) or "auto" (Dwight chooses). Stated to the model as a plugin fact at turn start and
@@ -65,6 +87,14 @@ namespace Dwight.Config
     /// "never". A conversation copies it when it is opened and keeps its own from then on, so changing this never changes one that
     /// is already open. Read through <see cref="Dwight.Agent.ApprovalMode.Normalise"/>, so a hand-edited value is the default.</summary>
     public string ApprovalMode { get; set; } = Dwight.Agent.ApprovalMode.Ask;
+
+    /// <summary>v1.1 step 1: the tools the chat's typed turn holds - "direct" (default: the gh_ tools the MCP server serves, no card) or
+    /// "guarded" (the 1.0 chat, read-only until a card is approved). Read through <see cref="Dwight.Direct.ChatToolsMode.Normalise"/>.</summary>
+    public string ChatTools { get; set; } = Dwight.Direct.ChatToolsMode.Direct;
+
+    /// <summary>v1.1 step 3 (Brief GC): the Rhino commands rh_command asks the person about first, comma separated; blank is the default
+    /// list (deletes, purge, save, export, open, new, close, exit), "none" asks about nothing. Read through <see cref="Dwight.Direct.RhinoReachCore.ParseList"/>.</summary>
+    public string CommandsAskFirst { get; set; } = Dwight.Direct.RhinoReachCore.DefaultAskFirstSetting;
 
     /// <summary>Full control (U90): whether a NEW Build conversation is opened with the run_script kind on offer. Off by default. A
     /// conversation copies it when it is opened and keeps its own from then on, so turning it on never changes one that is already open.</summary>

@@ -99,6 +99,18 @@
   .consentpic .consent .consent-why{margin-bottom:var(--space-s)}
   .consentpic .consent .consent-btns{margin:0 0 var(--space-xs)}
   .cur5{left:122px;top:94px}
+  .setup{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:var(--space-m);padding:var(--space-s) var(--space-l)}
+  .runon{display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--space-s)}
+  .pick{display:flex;flex-direction:column;gap:var(--space-2xs);text-align:left;padding:var(--space-s) var(--space-m);border:var(--border-w) solid var(--line);box-shadow:var(--shadow-line);background:var(--raised);color:var(--text);cursor:pointer;font:var(--type-body) var(--font-body)}
+  .pick b{font:var(--type-label) var(--font-display)}
+  .pick small{font:var(--type-caption) var(--font-mono);color:var(--body)}
+  .pick[aria-checked="true"]{background:var(--accent-tint)}
+  .pick[aria-checked="true"] b{color:var(--accent-ink)}
+  .pick:focus-visible{border-color:var(--focus)}
+  .pick .found{font:var(--type-caption-strong) var(--font-mono);color:var(--accent-ink)}
+  .mcpline{display:flex;gap:var(--space-s);align-items:baseline;justify-content:space-between;color:var(--body);font:var(--type-caption) var(--font-mono)}
+  .mcpline .getkey{white-space:nowrap;flex:none}
+  .mcpline b{color:var(--text);font:var(--type-caption-strong) var(--font-mono)}
   .after{display:flex;flex-direction:column;gap:var(--space-s);align-items:flex-start}
   .undo{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-xs);font:var(--type-body) var(--font-body);color:var(--text)}
 
@@ -240,6 +252,24 @@
         </div>
       </div>
 
+      <!-- 6 - set up (streamline redesign, 17 Dec): what Dwight runs on, picked here, and where MCP mode lives. Real buttons, not a
+           picture: the choice is sent to the plugin when the last button is pressed, never before, and Settings > Connection changes it. -->
+      <div class="scene" data-i="5">
+        <div class="setup">
+          <div class="runon" role="radiogroup" aria-label="Run on">
+            <button type="button" class="pick a-pop" id="ro-apikey" role="radio" aria-checked="true" style="--d:.05s" onclick="dwightRunOn('apikey')">
+              <b>API key</b><small>Your own key from a provider, or a local Ollama.</small></button>
+            <button type="button" class="pick a-pop" id="ro-claudecode" role="radio" aria-checked="false" style="--d:.15s" onclick="dwightRunOn('claudecode')">
+              <b>Claude Code</b><span class="found" id="found-claudecode" hidden>Found on this PC</span><small id="ccline">Runs on your own Claude Code sign-in, on your Claude plan.</small></button>
+            <button type="button" class="pick a-pop" id="ro-codex" role="radio" aria-checked="false" style="--d:.25s" onclick="dwightRunOn('codex')">
+              <b>Codex</b><span class="found" id="found-codex" hidden>Found on this PC</span><small id="cxline">Runs on your own Codex sign-in, on your ChatGPT plan.</small></button>
+          </div>
+          <div class="mcpline a-pop" style="--d:.4s"><span><b>MCP mode</b> lets Claude Desktop, the Claude Code CLI or Codex work on your canvas. It is off until you turn it on.<span id="mcpfound"></span></span>
+            <button type="button" class="getkey" onclick="dwightSend('settings:MCP')">MCP settings</button></div>
+          <div class="mcpline a-pop" id="foundnone" style="--d:.5s" hidden><span>Neither Claude Code nor Codex is installed on this PC. An API key works on its own.</span></div>
+        </div>
+      </div>
+
       <button class="replay" type="button" aria-label="Replay this step's animation" onclick="dwightTourReplay()"><svg class="ic sm" aria-hidden="true"><use href="#ic-replay"/></svg>replay</button>
     </div>
 
@@ -279,10 +309,11 @@
     { t:'Five verbs',    h:'Five verbs. That is the whole menu.',             p:'Most start from what you select.' },
     { t:'Three places',  h:'Three places Dwight lives.',                      p:'Ask from the chord or the menu. History keeps every answer.' },
     { t:'The chat',      h:'{v4} is a conversation.',                         p:'Describe what you want. Dwight plans it, builds it, and checks each part.' },
-    { t:'Your approval', h:'In the chat, nothing changes without a card.',    p:'Dwight checks what it builds, and Ctrl-Z undoes it. Full control, off by default, is the one exception.' }
+    { t:'Your approval', h:'In the chat, nothing changes without a card.',    p:'Dwight checks what it builds, and Ctrl-Z undoes it. Full control, off by default, is the one exception.' },
+    { t:'Set up',        h:'Choose what Dwight runs on.',                     p:'Change it any time in Settings.' }
   ];
 
-  var STEP = 0, NEEDSKEY = false, DOCS = '', KEYS = '', VERBS = [], TRUST = [], CONSENT = {}, SEEN = [], PLAYS = 0, REDUCED = false;
+  var STEP = 0, RUNON = 'apikey', RUNON0 = 'apikey', NEEDSKEY = false, DOCS = '', KEYS = '', VERBS = [], TRUST = [], CONSENT = {}, SEEN = [], PLAYS = 0, REDUCED = false;
   function $(id){ return document.getElementById(id); }
   function setText(id, s){ var el=$(id); if(el) el.textContent = (s==null?'':String(s)); }
   function fill(s){ return String(s).replace('{v4}', (VERBS[4] && VERBS[4].name) || 'The chat'); }
@@ -292,6 +323,13 @@
     var d={}; try{ d=JSON.parse(json)||{}; }catch(e){}
     VERBS=d.verbs||[]; TRUST=d.trust||[]; CONSENT=d.consent||{};
     NEEDSKEY=!!d.needsKey; DOCS=d.docs||''; KEYS=d.keys||'';
+    RUNON0=(d.engine==='claudecode'||d.engine==='codex')?d.engine:'apikey';
+    // Brief GS (Tharun, 17 Dec): mark what is installed here, and suggest it when nothing else is set up yet (still API key, no key stored).
+    var f=d.found||{}; $('found-claudecode').hidden=!f.claudecode; $('found-codex').hidden=!f.codex; $('foundnone').hidden=!!(f.claudecode||f.codex);
+    var pick=RUNON0; if(RUNON0==='apikey' && NEEDSKEY){ if(f.claudecode) pick='claudecode'; else if(f.codex) pick='codex'; }
+    dwightRunOn(pick);
+    var m=d.foundMcp||{}, here=[]; if(m.desktop) here.push('Claude Desktop'); if(m.claudecode) here.push('Claude Code'); if(m.codex) here.push('Codex');
+    setText('mcpfound', here.length ? ' On this PC: '+here.join(', ')+'.' : '');
 
     var cards=document.querySelectorAll('#verbs .verb');
     for(var i=0;i<cards.length;i++){
@@ -352,13 +390,14 @@
     var step=STEPS[STEP]||STEPS[0];
     setText('act', step.t); setText('h', fill(step.h)); setText('p', fill(step.p));
     var tr=$('trust'); if(tr) tr.hidden = !(STEP===0 && TRUST.length);
-    var kn=$('keynote'); if(kn) kn.classList.toggle('on', last && NEEDSKEY);
+    var keyed = RUNON==='apikey' && NEEDSKEY;
+    var kn=$('keynote'); if(kn) kn.classList.toggle('on', last && keyed);
 
     $('back').style.visibility = STEP===0 ? 'hidden' : 'visible';
     $('docs').hidden = !(last && DOCS);
     // Brief EN: on the key's own line above "Add your API key", the way to find out what a key is. Only while no key is stored, and only when the plugin offers the page.
-    $('getkey').hidden = !(last && NEEDSKEY && KEYS);
-    setText('next', !last ? 'Next' : (NEEDSKEY ? 'Add your API key' : 'Open Dwight'));
+    $('getkey').hidden = !(last && keyed && KEYS);
+    setText('next', !last ? 'Next' : (RUNON==='claudecode' ? 'Use Claude Code' : RUNON==='codex' ? 'Use Codex' : (keyed ? 'Add your API key' : 'Open Dwight')));
 
     var app=$('app'); if(app) app.style.setProperty('--speed', SEEN[STEP] ? String(SEEN_SPEED) : '1');
     SEEN[STEP]=true;
@@ -377,7 +416,18 @@
   function dwightNext(){
     var last = STEP===document.querySelectorAll('.scene').length-1;
     if(!last){ dwightTourGo(STEP+1); return; }
-    dwightSend(NEEDSKEY ? 'settings' : 'finish');
+    var cc = RUNON==='claudecode', cx = RUNON==='codex';
+    if(RUNON!==RUNON0) dwightSend(cx ? 'runon:codex' : cc ? 'runon:claudecode' : 'runon:apikey');   // only a change is sent; the plugin saves it as Settings' Run on does
+    var keyed = !cc && !cx && NEEDSKEY;
+    dwightSend(keyed ? 'settings' : 'finish');
+  }
+
+  // The last step's Run on choice. It only marks the choice here; dwightNext sends it.
+  function dwightRunOn(v){
+    RUNON = (v==='claudecode' || v==='codex') ? v : 'apikey';
+    ['apikey','claudecode','codex'].forEach(function(k){ var b=$('ro-'+k); if(b) b.setAttribute('aria-checked', k===RUNON?'true':'false'); });
+    var last = STEP===document.querySelectorAll('.scene').length-1;
+    if(last) dwightTourGo(STEP);
   }
 
   function dwightSetTheme(t){ document.body.classList.toggle('dark', t==='dark'); }

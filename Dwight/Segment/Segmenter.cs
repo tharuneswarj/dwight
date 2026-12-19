@@ -75,6 +75,13 @@ namespace Dwight.Segment
       // geometric distance corroborating - the safe role for position).
       Cleanup(macro, input, hubGroupId);
 
+      // 7. acyclic groups (Reorganise rework Part A): Grasshopper allows no wire loop, so any cycle between
+      // groups is ours - split the groups on it by crossing depth so the layout never has to draw a wire
+      // backward. Runs last, so no later step can re-create a cycle.
+      var groupsSplit = 0;
+      if (_options.AcyclicGroupsEnabled)
+        groupsSplit = AcyclicGroups.Enforce(macro, input.Edges, keyById, _options.GranularityMin, ref gid);
+
       result.Macro = Canonicalize(macro, keyById);
       result.Hubs = hubs;
       result.Regions = BuildRegions(result.Macro);
@@ -89,6 +96,7 @@ namespace Dwight.Segment
         WeakComponents = SpineWeakComponents(g),
         RigidRegions = rigidRegions,
         RigidSubdivided = rigidSubdivided,
+        GroupsSplitForFlow = groupsSplit,
       };
       return result;
     }

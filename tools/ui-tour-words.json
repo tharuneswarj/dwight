@@ -28,6 +28,12 @@
   ],
   "chord": "Ctrl+Shift+Right-click",
   "needsKey": true,
+  "engine": "apikey",
+  "found": {
+    "claudecode": false,
+    "codex": false
+  },
+  "foundMcp": {},
   "docs": "https://dwight.tha.run/docs",
   "keys": "https://dwight.tha.run/docs/keys",
   "trust": [

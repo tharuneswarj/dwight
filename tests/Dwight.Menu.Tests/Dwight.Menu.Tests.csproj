@@ -4,11 +4,11 @@
        Notes entry and its submenu, the tick, the order, the brand reaching every submenu - rather than the source text. The
        builder (ChordMenu) is GH-free and Eto-free and link-compiled in (ADR-091); the chord's wiring to the live verbs
        (DwightCanvasPopup) needs Grasshopper and is not. WinForms needs the -windows framework, which is why this is its own
-       project rather than a file in the net7.0 ones. Nothing is shown: a ContextMenuStrip is built, read and disposed.
+       project rather than a file in the net8.0 ones. Nothing is shown: a ContextMenuStrip is built, read and disposed.
        Run: dotnet test tests/Dwight.Menu.Tests -->
 
   <PropertyGroup>
-    <TargetFramework>net7.0-windows</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>

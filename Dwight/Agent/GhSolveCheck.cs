@@ -26,7 +26,15 @@ namespace Dwight.Agent
     /// legitimately takes a while - but finite, because a wedged solve must never hang the agent.</summary>
     private const int WatchdogMs = 120_000;
 
-    public static void Run(GH_Document doc, AgentIdRegistry ids, Action<ToolResult> done)
+    public static void Run(GH_Document doc, AgentIdRegistry ids, Action<ToolResult> done) => Run(doc, ids, done, fresh: false);
+
+    /// <summary>
+    /// v1.1 evaluation fix (Brief GH): with <paramref name="fresh"/>, every object is expired first, so the WHOLE definition solves, and
+    /// the answer adds the solve's wall time ("solveMs") and the slowest components by their own compute time ("slowest"). It changes
+    /// nothing in the definition and records no undo: expiring is not an edit. This is how an agent times a definition before and after
+    /// a change (the ten-task run's task 6 had to do it in hand-written Python).
+    /// </summary>
+    public static void Run(GH_Document doc, AgentIdRegistry ids, Action<ToolResult> done, bool fresh)
     {
       if (doc == null) { done?.Invoke(ToolResult.Fail(ToolErrors.NoDocument, "No Grasshopper document is open.")); return; }
 
@@ -40,8 +48,9 @@ namespace Dwight.Agent
       }
 
       bool needsSolve;
-      try { needsSolve = doc.Objects.Any(o => o is IGH_ActiveObject a && a.Phase == GH_SolutionPhase.Blank); }
+      try { needsSolve = fresh || doc.Objects.Any(o => o is IGH_ActiveObject a && a.Phase == GH_SolutionPhase.Blank); }
       catch { needsSolve = true; }
+      var clock = new System.Diagnostics.Stopwatch();
 
       if (!needsSolve) { done?.Invoke(Report(doc, ids, solved: false)); return; }   // already current
 
@@ -61,7 +70,7 @@ namespace Dwight.Agent
       handler = (s, e) =>
       {
         // Read only - never mutate the document inside SolutionEnd.
-        try { Finish(Report(doc, ids, solved: true)); }
+        try { clock.Stop(); Finish(fresh ? Timed(Report(doc, ids, solved: true), doc, ids, clock.Elapsed.TotalMilliseconds) : Report(doc, ids, solved: true)); }
         catch (Exception ex) { Finish(ToolResult.Fail(ToolErrors.PreconditionRefused, "The solve could not be read (" + ex.Message + ").")); }
       };
 
@@ -72,12 +81,38 @@ namespace Dwight.Agent
         timeout.Elapsed += (s, e) => Finish(ToolResult.Fail(ToolErrors.PreconditionRefused,
           "The definition did not finish solving within " + (WatchdogMs / 1000) + "s, so nothing can be reported about it."));
         timeout.Start();
-        doc.ScheduleSolution(10);   // scheduled, never a synchronous NewSolution (#117)
+        if (fresh)
+          doc.ScheduleSolution(10, d =>
+          {
+            foreach (var o in d.Objects.OfType<IGH_ActiveObject>()) { try { o.ExpireSolution(false); } catch { } }
+            clock.Start();
+          });
+        else doc.ScheduleSolution(10);   // scheduled, never a synchronous NewSolution (#117)
       }
       catch (Exception ex)
       {
         Finish(ToolResult.Fail(ToolErrors.PreconditionRefused, "The solve could not be started (" + ex.Message + ")."));
       }
+    }
+
+    /// <summary>The fresh solve's timing beside the report: wall milliseconds and the ten slowest components by their own compute time.</summary>
+    private static ToolResult Timed(ToolResult report, GH_Document doc, AgentIdRegistry ids, double wallMs)
+    {
+      if (report == null || !report.Ok || !(report.Result is System.Text.Json.Nodes.JsonObject o)) return report;
+      o["solveMs"] = Math.Round(wallMs, 1);
+      var slow = new System.Text.Json.Nodes.JsonArray();
+      foreach (var c in doc.Objects.OfType<IGH_ActiveObject>()
+                 .Select(a => (a, ms: a.ProcessorTime.TotalMilliseconds)).Where(t => t.ms > 0).OrderByDescending(t => t.ms).Take(10))
+      {
+        int? id = null;
+        try { if (ids != null) id = ids.Issue(c.a.InstanceGuid); } catch { }
+        slow.Add(new System.Text.Json.Nodes.JsonObject
+        {
+          ["id"] = id, ["type"] = c.a.Name, ["nickname"] = c.a.NickName, ["ms"] = Math.Round(c.ms, 1),
+        });
+      }
+      o["slowest"] = slow;
+      return report;
     }
 
     private static bool SolverEnabled()

@@ -8,7 +8,7 @@
        Run: dotnet test tests/Dwight.Agent.Tests -->
 
   <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -26,6 +26,7 @@
   <ItemGroup>
     <!-- Stage 0: the whitelist's GH-free half - normalisation + nearest-match ranking. The ranking is
          the repair payload on an unknown_component_type refusal, so it is tested, not assumed. -->
+    <Compile Include="..\..\Dwight\Compat\NetFxCompat.cs" Link="components\Compat\NetFxCompat.cs" />
     <Compile Include="..\..\Dwight\Components\ComponentMatchCore.cs" Link="components\ComponentMatchCore.cs" />
     <!-- Stage A: the append-only id registry (#191 - the review's worst finding), the snapshot DTOs +
          refusal envelope, and every read-tool projection. All GH-free by construction. -->
@@ -43,6 +44,54 @@
     <Compile Include="..\..\Dwight\Agent\VerbScope.cs" Link="agent\VerbScope.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentTypes.cs" Link="agent\AgentTypes.cs" />
     <Compile Include="..\..\Dwight\Agent\AgentToolCore.cs" Link="agent\AgentToolCore.cs" />
+    <!-- ADR-109: the MCP server's GH-free half - the wire, the door and listener, the settings file. McpHost (Grasshopper, Eto) is not linked. -->
+    <Compile Include="..\..\Dwight\Mcp\McpProtocol.cs" Link="mcp\McpProtocol.cs" />
+    <Compile Include="..\..\Dwight\Mcp\McpServer.cs" Link="mcp\McpServer.cs" />
+    <Compile Include="..\..\Dwight\Mcp\McpActivity.cs" Link="mcp\McpActivity.cs" />
+    <Compile Include="..\..\Dwight\Mcp\McpPorts.cs" Link="mcp\McpPorts.cs" />
+    <Compile Include="..\..\Dwight\Mcp\McpModern.cs" Link="mcp\McpModern.cs" />
+    <Compile Include="..\..\Dwight\Mcp\McpSkills.cs" Link="mcp\McpSkills.cs" />
+    <Compile Include="..\..\Dwight\Mcp\McpLauncherCore.cs" Link="mcp\McpLauncherCore.cs" />
+    <Compile Include="..\..\Dwight\Mcp\DesktopConnect.cs" Link="mcp\DesktopConnect.cs" />
+    <Compile Include="..\..\Dwight\Direct\CodexConfig.cs" Link="direct\CodexConfig.cs" />
+    <Compile Include="..\..\Dwight\Mcp\McpSettings.cs" Link="mcp\McpSettings.cs" />
+    <!-- ADR-111 (Brief FX): what the server serves, and the direct tools' GH-free half - names, schemas, argument parsing. GhDirect (Grasshopper) is not linked. -->
+    <Compile Include="..\..\Dwight\Mcp\McpToolSurface.cs" Link="mcp\McpToolSurface.cs" />
+    <Compile Include="..\..\Dwight\Direct\DirectToolCatalog.cs" Link="direct\DirectToolCatalog.cs" />
+    <Compile Include="..\..\Dwight\Direct\DirectArgs.cs" Link="direct\DirectArgs.cs" />
+    <Compile Include="..\..\Dwight\Direct\VerifyCore.cs" Link="direct\VerifyCore.cs" />
+    <Compile Include="..\..\Dwight\Direct\AgentGuidelines.cs" Link="direct\AgentGuidelines.cs" />
+    <Compile Include="..\..\Dwight\Direct\ChatToolsMode.cs" Link="direct\ChatToolsMode.cs" />
+    <Compile Include="..\..\Dwight\Direct\ReachArgs.cs" Link="direct\ReachArgs.cs" />
+    <Compile Include="..\..\Dwight\Direct\CSharpRunCore.cs" Link="direct\CSharpRunCore.cs" />
+    <Compile Include="..\..\Dwight\Direct\RhinoReachCore.cs" Link="direct\RhinoReachCore.cs" />
+    <Compile Include="..\..\Dwight\Direct\CompareCore.cs" Link="direct\CompareCore.cs" />
+    <Compile Include="..\..\Dwight\Direct\FoldCore.cs" Link="direct\FoldCore.cs" />
+    <Compile Include="..\..\Dwight\Memory\MemoryPaths.cs" Link="memory\MemoryPaths.cs" />
+    <Compile Include="..\..\Dwight\Memory\MemoryGuard.cs" Link="memory\MemoryGuard.cs" />
+    <Compile Include="..\..\Dwight\Memory\MemoryStore.cs" Link="memory\MemoryStore.cs" />
+    <Compile Include="..\..\Dwight\Memory\ProjectStore.cs" Link="memory\ProjectStore.cs" />
+    <Compile Include="..\..\Dwight\Memory\MemoryPreamble.cs" Link="memory\MemoryPreamble.cs" />
+    <Compile Include="..\..\Dwight\Memory\MemoryOverview.cs" Link="memory\MemoryOverview.cs" />
+    <Compile Include="..\..\Dwight\Memory\ChatMemory.cs" Link="memory\ChatMemory.cs" />
+    <Compile Include="..\..\Dwight\Memory\ProjectChip.cs" Link="memory\ProjectChip.cs" />
+    <Compile Include="..\..\Dwight\Memory\ResumeCard.cs" Link="memory\ResumeCard.cs" />
+    <Compile Include="..\..\Dwight\Direct\SkillLibrary.cs" Link="direct\SkillLibrary.cs" />
+    <Compile Include="..\..\Dwight\Direct\SkillInstaller.cs" Link="direct\SkillInstaller.cs" />
+    <!-- Brief GN: the same skill files, under the same logical names the plugin embeds them with. -->
+    <EmbeddedResource Include="..\..\Dwight\Skills\**\*.md" LogicalName="Dwight.Skills/%(RecursiveDir)%(Filename)%(Extension)" Link="skills\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeLocator.cs" Link="claudecode\ClaudeCodeLocator.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeArgs.cs" Link="claudecode\ClaudeCodeArgs.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\ClaudeAuth.cs" Link="claudecode\ClaudeAuth.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\ClaudeStream.cs" Link="claudecode\ClaudeStream.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeSession.cs" Link="claudecode\ClaudeCodeSession.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeProvider.cs" Link="claudecode\ClaudeCodeProvider.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeChat.cs" Link="claudecode\ClaudeCodeChat.cs" />
+    <Compile Include="..\..\Dwight\Codex\CodexProtocol.cs" Link="codex\CodexProtocol.cs" />
+    <Compile Include="..\..\Dwight\Codex\CodexHost.cs" Link="codex\CodexHost.cs" />
+    <Compile Include="..\..\Dwight\Codex\CodexProvider.cs" Link="codex\CodexProvider.cs" />
+    <Compile Include="..\..\Dwight\Codex\CodexChat.cs" Link="codex\CodexChat.cs" />
+    <Compile Include="..\..\Dwight\Codex\CodexLocator.cs" Link="codex\CodexLocator.cs" />
     <!-- Phase-9 U1: the agent's bound on a script's source - GH-free, so its cut and its marker are asserted. -->
     <Compile Include="..\..\Dwight\Agent\SourceBound.cs" Link="agent\SourceBound.cs" />
     <!-- Phase-9 U2: the geometry read set's GH-free halves - the target parser and arity port resolution,
@@ -231,6 +280,7 @@
          that keeps the answer whole is asserted rather than trusted. -->
     <Compile Include="..\..\Dwight\Llm\ThinkingBudget.cs" Link="llm\ThinkingBudget.cs" />
     <Compile Include="..\..\Dwight\Llm\LlmTypes.cs" Link="llm\LlmTypes.cs" />
+    <Compile Include="..\..\Dwight\Llm\RhinoHost.cs" Link="llm\RhinoHost.cs" />
     <Compile Include="..\..\Dwight\Llm\AnthropicRequestBody.cs" Link="llm\AnthropicRequestBody.cs" />
     <Compile Include="..\..\Dwight\Llm\StructuredOutput.cs" Link="llm\StructuredOutput.cs" />
     <Compile Include="..\..\Dwight\UI\TeachingCore.cs" Link="ui\TeachingCore.cs" />
@@ -341,6 +391,7 @@
          reach it (#613/#617/#626/#683). -->
     <Compile Include="..\..\Dwight\Data\SourceDiff.cs" Link="data\SourceDiff.cs" />
     <Compile Include="..\..\Dwight\Data\ScriptSourceReflect.cs" Link="data\ScriptSourceReflect.cs" />
+    <Compile Include="..\..\Dwight\Data\LegacyCSharpSource.cs" Link="data\LegacyCSharpSource.cs" />
     <Compile Include="..\..\Dwight\Agent\EditScriptAsk.cs" Link="agent\EditScriptAsk.cs" />
     <Compile Include="..\..\Dwight\Agent\ChatAnswerBudget.cs" Link="agent\ChatAnswerBudget.cs" />
     <!-- Brief BY: the console harness's GH-free half. -->

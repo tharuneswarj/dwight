@@ -53,8 +53,10 @@ namespace Dwight.Agent.Tests
       // A read-only turn that cannot ask has no way out of read-only, so this is the one tool every turn
       // holds. It is enumerated rather than waved through - the host set is grant-checked like the
       // catalogue.
+      // AMENDED at v1.1 step 1: except the direct turn, which already holds the tools to act and raises no card (DirectChatTests).
       foreach (var capability in (TurnCapability[])Enum.GetValues(typeof(TurnCapability)))
       {
+        if (capability == TurnCapability.Direct) continue;
         Assert.True(AgentLoopCore.IsGranted(capability, AgentHostTools.RequestMutation));
         Assert.Contains(AgentLoopCore.ToolsFor(capability), t => t.Name == AgentHostTools.RequestMutation);
       }

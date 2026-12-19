@@ -62,18 +62,19 @@ namespace Dwight.UI
     /// WP-4 full-path drill needs them, so it can post a message through the same door a user does
     /// rather than through a reimplementation of it (#268 - a drill that exercises its own copy of the
     /// path measures the copy).</summary>
-    private static (IResultPanel Panel, GH_Document Doc, string ThreadId) OpenThread(string runKey = null, string runTitle = null)
+    private static (IResultPanel Panel, GH_Document Doc, string ThreadId) OpenThread(string runKey = null, string runTitle = null, string projectChatOf = null)
     {
       // Read the canvas BEFORE showing a window. Not a fix for a named mechanism - it is simply the state we
       // were invoked in, and capturing it before we change the window state is the order that cannot be
       // wrong. The document we bind here is the document for this panel's life (AgentScope.Document checks
       // it is still the active one on every tool call).
       var canvas = Instances.ActiveCanvas;
-      var doc = canvas?.Document;
+      // Brief GP part 3b: a project chat has no file, whatever file is open.
+      var doc = projectChatOf != null ? null : canvas?.Document;
 
       // #298's discriminator: WHICH of the two nulls it was. One line, and it separates "Grasshopper has no
       // active canvas" from "the canvas has no document" - a distinction no amount of reading settles.
-      if (doc == null)
+      if (doc == null && projectChatOf == null)
         TurnLog("opened with NO DOCUMENT (activeCanvas=" + (canvas == null ? "null" : "present") + ")");
 
       var panel = ResultSurface.Show("Dwight - " + DwightVerbs.Build);
@@ -82,11 +83,13 @@ namespace Dwight.UI
       // Seed the thread with the greeting, then render the SCREEN from the thread - so the on-screen chat and
       // the persisted thread are one shape from the first frame (#153 applied to chat).
       CommandHistory.StartThread(doc, threadId, "dw",
+                                 projectChatOf != null ? System.Net.WebUtility.HtmlEncode(ProjectChatLine(projectChatOf)) :
                                  doc == null ? NoDocumentNotice : GreetingHtml() + ChatHeader.OpeningScriptsHtml(ApprovalMode.Normalise(DwightSettings.Current.ApprovalMode), DwightSettings.Current.FullControl),
                                  // Brief AL: the Settings default is copied onto the thread ONCE, here; the thread keeps its own from now on.
                                  ApprovalMode.Normalise(DwightSettings.Current.ApprovalMode),
                                  DwightSettings.Current.FullControl);   // U90: copied once; the thread keeps its own
-      if (!string.IsNullOrEmpty(runKey)) CommandHistory.SetThreadRun(doc, threadId, runKey, runTitle);   // Brief EC: before the row, so the list names it for its run from the first draw
+      if (!string.IsNullOrEmpty(runKey)) CommandHistory.SetThreadRun(doc, threadId, runKey, runTitle);
+      if (projectChatOf != null) CommandHistory.MarkProjectChat(threadId, projectChatOf);   // before Wire, so the header shows the project   // Brief EC: before the row, so the list names it for its run from the first draw
       Wire(panel, doc, threadId);
 
       try
@@ -277,7 +280,9 @@ namespace Dwight.UI
       // Brief DX unit 8: asked to look with nothing to look at. The turn still runs, because the model's tools read the canvas; the person learns what those reads are not.
       if (ScreenAsk.Asks(text, image != null))
         AppendReport(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(ScreenAsk.Line), ScreenAsk.Fact);
-      RunTurn(wp, doc, threadId, TurnCapability.ReadOnly);
+      // v1.1 step 1 (ADR-112 proposed): by default the typed turn holds the direct gh_ tools, as an MCP client does, and raises no card.
+      // "guarded" in Settings keeps the 1.0 chat, read-only until a card is approved.
+      RunTurn(wp, doc, threadId, Dwight.Direct.ChatToolsMode.IsDirect(DwightSettings.Current.ChatTools) ? TurnCapability.Direct : TurnCapability.ReadOnly);
     }
 
     // ---- the composer's image (Brief DX) -------------------------------------------------------------------
@@ -443,12 +448,23 @@ namespace Dwight.UI
       // #303: refused BEFORE Begin and before any spend. Without a document every tool returns
       // no_document, so the model would be paid to discover, one refusal at a time, something the plugin
       // knew for certain before the turn started. A deterministic refusal belongs in C#, not in a bill.
-      if (doc == null) { AppendPluginHtml(wp, doc, threadId, NoDocumentNotice); return; }
+      // Brief GP part 3b: a project chat has no file on purpose. Its Rhino and memory tools need none; the Grasshopper ones say so themselves.
+      // With Projects (preview) off, a project chat left open is a chat with no file like any other: refused before any spend.
+      var projectChat = doc == null && CommandHistory.ThreadProjectChat(null, threadId) && Dwight.Memory.MemoryHost.On;
+      if (doc == null && !projectChat) { AppendPluginHtml(wp, doc, threadId, NoDocumentNotice); return; }
 
       var ctx = DwightSession.BeginOn(wp, DwightVerbs.Build, selection);
       if (ctx == null) { AppendPluginHtml(wp, doc, threadId, BusyHtml(threadId)); return; }
 
       var settings = DwightSettings.Current;
+
+      // Brief GR: with Run on set to Claude Code, the chat's direct turn runs on the person's own Claude Code, which calls Dwight's tools
+      // itself through the private chat endpoint. No key, no model eligibility check against the catalogue, no spend.
+      if (capability == TurnCapability.Direct && Dwight.Codex.LocalEngine.On)
+      {
+        RunClaudeCodeTurn(wp, doc, threadId, ctx, selection, projectChat);
+        return;
+      }
 
       // Lane B 3.1 (#37): THE AGENT RUNS ONLY ON A MODEL THAT CAN DRIVE IT, THROUGH A CONNECTION THAT CARRIES
       // TOOLS. It replaces #250's provider-only refusal, which ran before the model was resolved and so could only
@@ -486,10 +502,12 @@ namespace Dwight.UI
 
       var scope = ScopeFor(threadId, doc);
       var history = ModelTranscript(wp, doc, threadId, resolved?.Model);
-      var situation = Situation(doc, selection, scope);   // read on the UI thread, before the worker starts
+      var situation = projectChat ? ProjectChatFact : Situation(doc, selection, scope);   // read on the UI thread, before the worker starts
       // U90: Full control is read from the THREAD, on the UI thread, never from the Settings default. When it is on, one paragraph states
       // it to the model as a fact; when it is off the prompt is exactly what it was.
-      var fullControl = CommandHistory.ThreadFullControl(doc, threadId);
+      var direct = capability == TurnCapability.Direct;
+      // A direct turn already holds every tool, so the Full control facts (which are about run_script cards) are not said to it.
+      var fullControl = !direct && CommandHistory.ThreadFullControl(doc, threadId);
       var firstRunScriptCard = !CommandHistory.ThreadRunScriptCardShown(doc, threadId);
       if (fullControl) situation = (situation ?? "") + "\n\n" + Dwight.Agent.FullControl.ThreadFact(CommandHistory.ThreadApprovalMode(doc, threadId));
       // Brief CA: a run_script card still waiting, and the scripts a card showed that no build has landed. Facts, because the model has no other way to know them.
@@ -505,7 +523,7 @@ namespace Dwight.UI
       // told it to read the canvas before answering, and it answered "what's on the map" from memory after
       // the map had been undone. An instruction it must remember does not bind; a fact the plugin states
       // does not need remembering.
-      var canvasFact = CanvasChangeFact.For(LastCanvas(threadId), ReadCanvas(doc),
+      var canvasFact = projectChat ? null : CanvasChangeFact.For(LastCanvas(threadId), ReadCanvas(doc),
         history.Any(m => m.Role == LlmRole.Assistant));
 
       // #624/#634: what the last approved build in this conversation ACTUALLY did, at every turn start until a
@@ -535,7 +553,15 @@ namespace Dwight.UI
         () => Dwight.Credentials.CredentialStore.Load(Dwight.Credentials.CredentialStore.OllamaCloudTarget),
         () => Dwight.Credentials.CredentialStore.Load(Dwight.Credentials.CredentialStore.GoogleTarget));
 
-      var system = TurnSystemText.Compose(situation, canvasFact, buildFact, capability, approvedRegions, cutsByRegion,
+      // Brief GP: the chat's memory - its project, or none, or nothing at all in a chat without memory. Read here, on the UI thread.
+      var memScope = MemoryScopeFor(doc, threadId, settleProject: true);
+      var memMark = Dwight.Memory.MemoryStore.Mark();
+
+      var system = direct
+        // v1.1 step 1: the direct prompt (the guidelines the MCP server also sends), then the same turn-start facts, minus the card ones.
+        ? Dwight.Direct.AgentGuidelines.Compose(situation, canvasFact, GhAgent.StaleReadsFact(doc, scope.Ids), webSearch?.Fact,
+                                                BuildStyle.Fact(settings.BuildStyle), Dwight.Memory.MemoryHost.Preamble(memScope))   // Brief GO/GP: empty when memory is off or the chat is without it
+        : TurnSystemText.Compose(situation, canvasFact, buildFact, capability, approvedRegions, cutsByRegion,
                                           keptByRegion, GhAgent.StaleReadsFact(doc, scope.Ids),
                                           // U63: the user's build style, a fact the plugin states at every turn start.
                                           BuildStyle.Fact(settings.BuildStyle), approvedScripts, webSearch?.Fact);
@@ -589,7 +615,7 @@ namespace Dwight.UI
         AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(message ?? title ?? ""));
       };
 
-      var gen = DwightSession.Activate(wp, capability == TurnCapability.Build
+      var gen = DwightSession.Activate(wp, capability == TurnCapability.Build || capability == TurnCapability.Direct
         ? DwightConfig.AgentBuildSessionTimeoutMs
         : DwightConfig.AgentTurnSessionTimeoutMs);
       var cancel = DwightSession.CurrentToken;
@@ -608,6 +634,7 @@ namespace Dwight.UI
       Task.Run(() =>
       {
         TurnResult result;
+        var memEntered = Dwight.Memory.ChatMemory.Enter(memScope);   // Brief GP: dw_memory in this turn reads and writes the chat's own scope
         try
         {
           result = AgentLoop.Run(new AgentLoop.TurnRequest
@@ -652,7 +679,7 @@ namespace Dwight.UI
             try { MutationLogFor(threadId).ToolDispatched(AgentHostTools.KindApprovedBy(capability), tool); } catch { }
             Ui(() =>
             {
-              if (DwightSession.IsCurrent(gen)) { try { wp.SetStatus("Reading the canvas (" + tool + ")…"); } catch { } }
+              if (DwightSession.IsCurrent(gen)) { try { wp.SetStatus((Dwight.Direct.DirectToolCatalog.Acts(tool) ? "Working on the canvas (" : "Reading the canvas (") + tool + ")…"); } catch { } }
               else TurnLog("tool-progress suppressed after the turn was superseded (" + tool + ")");
             });
           },
@@ -662,6 +689,7 @@ namespace Dwight.UI
         {
           progress.Finish();
           try { progressTimer.Dispose(); } catch { }
+          memEntered.Dispose();
         }
         sw.Stop();
 
@@ -824,6 +852,7 @@ namespace Dwight.UI
             if (builtThisTurn.Count > 0) TidyAfterBuild(wp, doc, threadId, builtThisTurn, attemptsThisTurn);
 
             RecordTurnSpend(wp, doc, threadId, resolved.Model, result, sw.Elapsed);
+            ShowMemoryChips(wp, memMark);   // Brief GP: what this turn saved to memory, each with View and Undo
             try { wp.SetStatus(""); } catch { }   // the live step is done; the line goes back to the cost
             try { RefreshHeader(wp, doc, threadId); } catch { }
           }
@@ -1999,7 +2028,11 @@ namespace Dwight.UI
             Source = plan.Source,
             AddInputs = plan.AddInputs.ToList(),
             AddOutputs = plan.AddOutputs.ToList(),
+#if NETFRAMEWORK
+            InputAccess = plan.InputAccess.ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase),   // net48: no IReadOnlyDictionary constructor
+#else
             InputAccess = new Dictionary<string, string>(plan.InputAccess, StringComparer.OrdinalIgnoreCase),
+#endif
           };
 
           if (!EditScriptAsk.Validate(again, IdStateFor(threadId, doc),
@@ -2524,7 +2557,157 @@ namespace Dwight.UI
         Spend = CommandHistory.ThreadSpend(doc, threadId),
         Receipt = ReceiptFor(doc, threadId),
         StepsPerTurn = settings.StepsPerTurn,
-      });
+      }, ProjectChipJson(doc, threadId));
+    }
+
+    // ---- Brief GP: the chat's project and memory ----------------------------------------------------------------------
+
+    private static Dwight.Memory.ProjectChipInput ChipInput(GH_Document doc, string threadId) => new Dwight.Memory.ProjectChipInput
+    {
+      Projects = Dwight.Memory.ProjectStore.List(Dwight.Memory.MemoryHost.BaseDir),
+      DocumentKey = doc == null ? null : doc.DocumentID.ToString("D"),
+      FilePath = doc?.FilePath,
+      ThreadProjectId = CommandHistory.ThreadProjectId(doc, threadId),
+      Incognito = CommandHistory.ThreadIncognito(doc, threadId),
+      FileMarkedNoProject = doc != null && Dwight.Memory.ProjectStore.IsMarkedNoProject(Dwight.Memory.MemoryHost.BaseDir, doc.DocumentID.ToString("D")),
+      HasTurns = CommandHistory.ThreadHasTurns(doc, threadId),
+      ProjectChat = CommandHistory.ThreadProjectChat(doc, threadId),
+    };
+
+    /// <summary>The chip's document, or null while Projects (preview) is off, so the header shows nothing of it.</summary>
+    private static System.Text.Json.Nodes.JsonObject ProjectChipJson(GH_Document doc, string threadId)
+    {
+      try { return Dwight.Memory.MemoryHost.On ? Dwight.Memory.ProjectChip.Json(ChipInput(doc, threadId)) : null; }
+      catch (Exception ex) { TurnLog("the project chip threw: " + ex.Message); return null; }
+    }
+
+    /// <summary>
+    /// The scope a turn of this chat runs in. With <paramref name="settleProject"/>, a chat that has not chosen keeps the file's project from
+    /// now on (so a later change of the file's projects does not move a chat mid-way) and the file is marked used in it.
+    /// </summary>
+    private static Dwight.Memory.ChatMemoryScope MemoryScopeFor(GH_Document doc, string threadId, bool settleProject)
+    {
+      try
+      {
+        if (!Dwight.Memory.MemoryHost.On) return new Dwight.Memory.ChatMemoryScope();
+        var input = ChipInput(doc, threadId);
+        if (input.Incognito) return new Dwight.Memory.ChatMemoryScope { Incognito = true };
+        var project = Dwight.Memory.ProjectChip.Effective(input);
+        if (settleProject && project != null)
+        {
+          if (input.ThreadProjectId == null) CommandHistory.SetThreadProjectId(doc, threadId, project.Id);
+          if (input.DocumentKey != null) Dwight.Memory.ProjectStore.AddFile(Dwight.Memory.MemoryHost.BaseDir, project.Id, input.DocumentKey, DateTime.UtcNow, input.FilePath);
+        }
+        return new Dwight.Memory.ChatMemoryScope { ProjectId = project?.Id, ProjectName = project?.Name };
+      }
+      catch (Exception ex) { TurnLog("the chat's memory scope threw: " + ex.Message); return new Dwight.Memory.ChatMemoryScope(); }
+    }
+
+    /// <summary>One chip under the turn for each memory write it made. Live only: the file itself is the record.</summary>
+    private static void ShowMemoryChips(WebPanel wp, int mark)
+    {
+      try
+      {
+        foreach (var w in Dwight.Memory.MemoryStore.Since(mark))
+          wp.ShowMemoryChip(new System.Text.Json.Nodes.JsonObject { ["id"] = w.Id, ["text"] = Dwight.Memory.ProjectChip.ChipWords(w.Path) }.ToJsonString());
+      }
+      catch (Exception ex) { TurnLog("the memory chip threw: " + ex.Message); }
+    }
+
+    /// <summary>The chip's menu, the first-chat card and the memory chip's buttons. Each choice is checked against the store here.</summary>
+    private static void OnProjectCommand(WebPanel wp, GH_Document doc, string threadId, string cmd)
+    {
+      var baseDir = Dwight.Memory.MemoryHost.BaseDir;
+      var key = doc == null ? null : doc.DocumentID.ToString("D");
+      void Say(string line) => AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(line));
+      void JoinProject(Dwight.Memory.ProjectRecord p)
+      {
+        CommandHistory.SetThreadProjectId(doc, threadId, p.Id);
+        if (key != null) Dwight.Memory.ProjectStore.AddFile(baseDir, p.Id, key, DateTime.UtcNow, doc?.FilePath);
+        if (CommandHistory.ThreadHasTurns(doc, threadId)) Say("This chat is now in the project \"" + p.Name + "\". Its next turn reads that project's memory.");
+      }
+      if (CommandHistory.ThreadProjectChat(doc, threadId) && cmd != "incognito" && cmd != "manage") return;   // a project chat stays in its project
+      if (cmd.StartsWith("p:", StringComparison.Ordinal))
+      {
+        var p = Dwight.Memory.ProjectStore.Read(baseDir, cmd.Substring(2));
+        if (p != null) JoinProject(p);
+      }
+      else if (cmd == "none")
+      {
+        CommandHistory.SetThreadProjectId(doc, threadId, "");
+        if (CommandHistory.ThreadHasTurns(doc, threadId)) Say("This chat is now in no project.");
+      }
+      else if (cmd == "decline")
+      {
+        CommandHistory.SetThreadProjectId(doc, threadId, "");
+        if (key != null) Dwight.Memory.ProjectStore.MarkNoProject(baseDir, key);
+      }
+      else if (cmd == "new" || cmd.StartsWith("new:", StringComparison.Ordinal))
+      {
+        var asked = cmd.Length > 4 ? cmd.Substring(4) : Dwight.Memory.ProjectStore.NameFromFolder(doc?.FilePath);
+        var name = Dwight.Memory.ProjectStore.UniqueName(baseDir, asked);
+        var p = name == null ? null : Dwight.Memory.ProjectStore.Create(baseDir, name, DateTime.UtcNow);
+        if (p != null) JoinProject(p);
+      }
+      else if (cmd == "incognito") { OpenIncognito(); return; }
+      else if (cmd == "manage") { DwightSettingsPanel.OpenAtMemory(); return; }
+    }
+
+    /// <summary>Brief GP: "New chat without memory". A new chat on the same file that reads and saves nothing, and says so.</summary>
+    private static void OpenIncognito()
+    {
+      var opened = OpenThread();
+      CommandHistory.SetThreadIncognito(opened.Doc, opened.ThreadId);
+      if (opened.Panel is WebPanel wp)
+      {
+        AppendPluginHtml(wp, opened.Doc, opened.ThreadId, System.Net.WebUtility.HtmlEncode(IncognitoLine));
+        RefreshHeader(wp, opened.Doc, opened.ThreadId);
+      }
+    }
+
+    /// <summary>Brief GP part 3b: a new project chat with no file, from the project page.</summary>
+    internal static void OpenProjectChat(string projectId)
+    {
+      if (!Dwight.Memory.MemoryHost.On || Dwight.Memory.ProjectStore.Read(Dwight.Memory.MemoryHost.BaseDir, projectId) == null) return;
+      OpenThread(projectChatOf: projectId);
+    }
+
+    /// <summary>Brief GP part 3b: one of a project's chats, read back from its record.</summary>
+    internal static void ReopenProjectChat(string projectId, string threadId)
+    {
+      if (!Dwight.Memory.MemoryHost.On) return;
+      CommandHistory.LoadProjectChats(projectId);
+      if (!CommandHistory.ThreadProjectChat(null, threadId)) return;
+      var panel = ResultSurface.Show("Dwight - " + DwightVerbs.Build);
+      ReopenThread(panel, null, threadId);
+    }
+
+    private static string ProjectChatLine(string projectId)
+    {
+      var name = Dwight.Memory.ProjectStore.Read(Dwight.Memory.MemoryHost.BaseDir, projectId)?.Name ?? "this project";
+      return "A chat in the project \"" + name + "\" with no file. It reads and saves the project's memory, and can use Rhino. " +
+             "Tools that need a Grasshopper file are not available here; open a chat on a file for those.";
+    }
+
+    /// <summary>Said to the model at the start of every turn of a project chat, in place of the canvas facts.</summary>
+    internal const string ProjectChatFact =
+      "\n\nRight now: this is a PROJECT CHAT with no Grasshopper file. There is no canvas, so gh_ tools will refuse; do not call them. " +
+      "Rhino tools (rh_), dw_memory and dw_guide work. Answer from the project's memory and from Rhino.";
+
+    internal const string IncognitoLine = "This chat is without memory: it reads none of your memory and saves nothing to it.";
+
+    private static void OnMemoryChipCommand(WebPanel wp, string cmd)
+    {
+      if (cmd.StartsWith("undo:", StringComparison.Ordinal) && int.TryParse(cmd.Substring(5), out var id))
+      {
+        var why = Dwight.Memory.MemoryStore.Undo(id);
+        try { wp.MemoryChipDone(id, why == null ? "Undone" : why); } catch { }
+      }
+      else if (cmd.StartsWith("view:", StringComparison.Ordinal) && int.TryParse(cmd.Substring(5), out var vid))
+      {
+        var w = Dwight.Memory.MemoryStore.Writes().FirstOrDefault(x => x.Id == vid);
+        if (w?.File != null && System.IO.File.Exists(w.File)) DwightSettingsPanel.OpenFile(w.File);
+      }
     }
 
     /// <summary>The posture in force for a thread: its own override, else the Settings one.</summary>
@@ -2605,6 +2788,12 @@ namespace Dwight.UI
       {
         if (cmd == null) return;
         if (cmd == "usage") { DwightSettingsPanel.OpenAtUsage(); return; }   // Brief BI: the cost opens Settings at Usage; nothing on the thread changes
+        if (cmd.StartsWith("mem:", StringComparison.Ordinal)) { OnMemoryChipCommand(wp, cmd.Substring(4)); return; }   // Brief GP
+        if (cmd.StartsWith("project:", StringComparison.Ordinal))
+        {
+          if (!Dwight.Memory.MemoryHost.On) return;
+          OnProjectCommand(wp, doc, threadId, cmd.Substring(8));
+        }
         if (cmd.StartsWith("model:", StringComparison.Ordinal))
         {
           var id = cmd.Substring(6);
@@ -2664,7 +2853,7 @@ namespace Dwight.UI
     }
 
     private static TurnLimits Limits(TurnCapability capability) =>
-      capability == TurnCapability.Build
+      capability == TurnCapability.Build || capability == TurnCapability.Direct   // v1.1: a direct turn builds, so it gets a build's room
         ? new TurnLimits
         {
           MaxSteps = DwightConfig.AgentBuildMaxStepsPerTurn,
@@ -2711,6 +2900,120 @@ namespace Dwight.UI
       // turn - if it is missing, it was never recorded, and the record write is the thing to look at.
       TurnLog("transcript: " + stored.Count + " stored, " + messages.Count + " conversational");
       return messages;
+    }
+
+    /// <summary>
+    /// Brief GR: one Build chat turn on the person's own Claude Code. The facts a direct API turn states at its start lead the message;
+    /// Claude Code runs the loop and calls Dwight's direct tools through <see cref="Dwight.Mcp.McpHost.ChatEndpoint"/>, where each change
+    /// is checked, recorded and undoable as any MCP call is. The reply is rendered as the model's, like any turn's.
+    /// </summary>
+    private static void RunClaudeCodeTurn(WebPanel wp, GH_Document doc, string threadId, DwightSession.Context ctx,
+                                          IReadOnlyList<Guid> selection, bool projectChat)
+    {
+      var settings = DwightSettings.Current;
+      // Brief GS: the same turn runs on Codex when Run on is Codex; only the engine call and its name differ.
+      var codex = Dwight.Codex.CodexMode.On;
+      var engineName = Dwight.Codex.LocalEngine.Name;
+      // Gate 17 Dec, R1: only the verbs' Provider() wired the process starter, so a fresh Rhino's first chat turn said "could not find
+      // Claude Code" with Claude Code installed and signed in. The chat wires it itself.
+      if (codex) Dwight.Codex.CodexMode.EnsureWired(); else Dwight.ClaudeCode.ClaudeCodeMode.EnsureWired();
+      if (!Dwight.Codex.LocalEngine.LooksReady(out var notReady))
+      {
+        AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(notReady ?? engineName + " is not ready. Open Dwight > Settings > Connection."));
+        return;
+      }
+      if (!Dwight.Mcp.McpHost.ChatEndpoint(out var url, out var token, out var endpointError))
+      {
+        AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(endpointError));
+        return;
+      }
+
+      var scope = ScopeFor(threadId, doc);
+      var history = ModelTranscript(wp, doc, threadId, null);
+      var situation = projectChat ? ProjectChatFact : Situation(doc, selection, scope);
+      var canvasFact = projectChat ? null : CanvasChangeFact.For(LastCanvas(threadId), ReadCanvas(doc), history.Any(m => m.Role == LlmRole.Assistant));
+      var memScope = MemoryScopeFor(doc, threadId, settleProject: true);
+      var memMark = Dwight.Memory.MemoryStore.Mark();
+      var facts = string.Join("\n\n", new[] { situation, canvasFact, GhAgent.StaleReadsFact(doc, scope.Ids), BuildStyle.Fact(settings.BuildStyle) }
+                                         .Where(f => !string.IsNullOrWhiteSpace(f)));
+      // The standing part, fixed for the conversation's life: the direct prompt and the memory preamble. The turn's facts ride each message.
+      var system = Dwight.Direct.AgentGuidelines.Compose(null, Dwight.Memory.MemoryHost.Preamble(memScope));
+      var model = Dwight.ClaudeCode.ClaudeCodeMode.ModelFor(
+        settings.ResolveChatModel(CommandHistory.ThreadModelId(doc, threadId), CommandHistory.ThreadPosture(doc, threadId), out _, out _)?.Model)?.Id
+        ?? Dwight.ClaudeCode.ClaudeCodeArgs.DefaultModel;
+      var mcp = Dwight.ClaudeCode.ClaudeCodeArgs.ChatMcpConfig(url, token);
+      var key = (doc?.DocumentID.ToString() ?? "project") + "|" + (threadId ?? "");
+
+      try { wp.SetStatus("Starting " + engineName + "…"); } catch { }
+      try { wp.SetChatBusy(true); } catch { }
+      ctx.OnFailed = (kind, title, message) =>
+      {
+        TurnLog(engineName + " turn OnFailed kind=" + kind);
+        RememberCanvas(doc, threadId);
+        try { wp.SetStatus(""); } catch { }
+        try { wp.SetChatBusy(false); } catch { }
+        AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(message ?? title ?? ""));
+      };
+      var gen = DwightSession.Activate(wp, DwightConfig.AgentBuildSessionTimeoutMs);
+      var cancel = DwightSession.CurrentToken;
+
+      Task.Run(() =>
+      {
+        string answer = null;
+        int toolCalls = 0;
+        string failure = null;
+        Action<string> onTool = tool => Ui(() =>
+        {
+          if (!DwightSession.IsCurrent(gen)) return;
+          try { wp.SetStatus((Dwight.Direct.DirectToolCatalog.Acts(tool) ? "Working on the canvas (" : "Reading the canvas (") + tool + ")…"); } catch { }
+        });
+        try
+        {
+          if (codex)
+          {
+            var cx = Dwight.Codex.CodexChat.Ask(key, Dwight.Codex.CodexMode.Model(cancel), Dwight.Codex.CodexMode.WorkDir, system, url, token,
+                                                history, facts, onTool, cancel);
+            answer = cx.Answer; toolCalls = cx.ToolCalls;
+          }
+          else
+          {
+            var turn = Dwight.ClaudeCode.ClaudeCodeChat.Ask(key, model, system, mcp, history, facts, onTool, cancel);
+            answer = turn.Answer; toolCalls = turn.ToolCalls;
+          }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { failure = ex.Message; }
+
+        Ui(() =>
+        {
+          try
+          {
+            if (!DwightSession.IsCurrent(gen))
+            {
+              // A Stop or the session's clock: DwightSession already said so in the thread (ctx.OnFailed).
+              if (AgentLoopCore.OrphanFreesComposer(wp, DwightSession.RunningPanel))
+              {
+                try { wp.SetStatus(""); } catch { }
+                try { wp.SetChatBusy(false); } catch { }
+              }
+              return;   // the finally below remembers the canvas and ends the session's hold
+            }
+            TurnLog(engineName + " turn ended: " + (failure != null ? "failed" : toolCalls + " tool call(s)"));
+            if (failure != null) AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(failure));
+            else if (!string.IsNullOrWhiteSpace(answer)) AppendModelMarkdown(wp, doc, threadId, answer);
+            else AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(engineName + " ended the turn without a reply."));
+            ShowMemoryChips(wp, memMark);
+            try { wp.SetStatus(""); } catch { }
+            try { wp.SetChatBusy(false); } catch { }
+            try { RefreshHeader(wp, doc, threadId); } catch { }
+          }
+          finally
+          {
+            RememberCanvas(doc, threadId);
+            DwightSession.Done(gen);
+          }
+        });
+      });
     }
 
     /// <summary>Brief DX: the lines already said about an image that did not go, so a long thread says each once and not on every turn.</summary>

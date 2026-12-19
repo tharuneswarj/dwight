@@ -29,6 +29,10 @@ const TABLE = {
   wires: 'vector-spline',
   // the Settings rail
   connection: 'plug', note: 'note', you: 'user', usage: 'chart-bar', about: 'info-circle', pin: 'layout-sidebar',
+  // Settings' sidebar (Tharun, 18 Dec): its search, the Tools fold and the Memory page
+  search: 'search', tools: 'tool', memory: 'brain',
+  // Memory's row actions as icons (Tharun, 21 Dec): a project's files, open in your editor, clear
+  folder: 'folder', external: 'external-link', trash: 'trash',
   // the Timeline: its own spine for the view, and one shape per action, each meaning one thing
   menu: 'menu-2', back: 'arrow-left', plus: 'plus',
   timeline: 'git-commit', expand: 'chevrons-down', collapse: 'chevrons-up', here: 'map-pin', redo: 'arrow-forward-up', chat: 'messages',

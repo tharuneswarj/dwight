@@ -1,5 +1,47 @@
 # Changelog
 
+## 1.1.0 - 22 December 2026
+
+Dwight now runs on Rhino 7, 8 and 9, can route through your own Claude Code or Codex, and opens Grasshopper and Rhino to the apps you already use.
+
+**Run on**
+
+- **Run on: API key, Claude Code or Codex**, in Settings and in the tour's new Set up step. With Claude Code or Codex, the five tools and the Build chat route through the app you have installed and signed in to; Dwight has no sign-in of its own. See [Providers and keys](providers-and-keys.md).
+
+**MCP mode**
+
+- **MCP mode** in Settings lets Claude Code, Codex or Claude Desktop read and change your definition. **Connect** sets each one up, through a small relay for your Windows account (no admin rights, no token to paste), and **Disconnect** takes out only what Dwight added. Claude Desktop connects by its extension. One entry reaches every open Rhino. See [Dwight over MCP](mcp.md).
+- **Activity** in the dock lists each call an app makes; click a row to select what it touched. An app and Dwight never change the canvas at the same time.
+- If Windows reserves Dwight's port or another program holds it, Dwight moves to another port and says why.
+
+**Settings**
+
+- Settings has a named sidebar with a search box that finds any setting by its words, a **Tools** fold for Explain, Build, Reorganise and Notes, and a **Memory** page that shows what Dwight remembers. Longer explanations sit behind info icons.
+
+**38 tools, the same in the chat and over MCP**
+
+- The Build chat now uses the direct tools by default, with no cards: read the definition, its data and its wiring; place, wire, set, replace, group, arrange and delete; write and run C# and Python scripts; solve, verify, test with `gh_test`, sweep a slider with `gh_sweep`; checkpoints, rollback and Compare. Each change is one Ctrl-Z and reports what it changed. The 1.0 card-based chat is still there as a setting. See [Build](build.md).
+- **Rhino tools** that work with no Grasshopper definition open: read Rhino's objects, run a command (a few ask first), bake and unbake, reference Rhino objects into Grasshopper, capture the viewport, and run C# in Rhino as one Rhino undo step (`rh_run_csharp`).
+- **Skills**: twelve guides on Grasshopper work (data trees, debugging, scripts and more) that the model reads when it needs them, and that Connect installs into Claude Code and Codex.
+
+**Projects and memory (preview)**
+
+- Off by default. Group files and chats into projects, and let Dwight remember how you work, what you have told it and each project, in plain Markdown you can read, edit or clear. See [Projects and memory](projects.md).
+
+**Reorganise**
+
+- **Flow** is the new default arrangement: regions read left to right with no wire running backwards, laid out in open canvas beside what is there. Inputs gather in a column on the left. Tidying inputs and outputs names each parameter after what feeds it and colours the input and output groups.
+
+**Rhino 7 and Rhino 9**
+
+- Rhino 7 runs its own .NET Framework 4.8 build, with C# scripts in Rhino 7's C# 5. Rhino 8 and 9 run the .NET 8 build. Rhino 7 has its own package; Rhino 8 and 9 share one.
+
+**Fixes**
+
+- Changing a slider's value without naming a rounding keeps the slider's rounding; a new float slider keeps three decimal places unless told otherwise.
+- A C# script's own `using` lines are kept when it starts with Rhino's `// #! csharp` line.
+- The first C# or Python script in a fresh Rhino 8 session no longer fails with "language not found".
+
 ## 1.0.2 - 8 November 2026
 
 Five fixes to Dwight's own windows, found by taking pictures of them, and a plainer package description.

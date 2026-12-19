@@ -27,6 +27,8 @@ artifacts/
 docs/phases/phase-6-corpus/
 *.gh
 *.ghx
+*.3dm
+*.3dmbak
 
 # OS
 Thumbs.db

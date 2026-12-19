@@ -75,7 +75,7 @@ namespace Dwight.Data
       if (source == null) return null;
       var normalised = Normalise(source);
       using (var sha = SHA256.Create())
-        return "script:" + Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(normalised)));
+        return "script:" + Hex.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(normalised)));
     }
 
     /// <summary>The normalisation, in one place so the rule can be asserted rather than described: CRLF

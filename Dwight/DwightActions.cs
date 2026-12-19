@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+#if !NETFRAMEWORK
 using GhJSON.Core;
 using GhJSON.Grasshopper;
+#endif
 using Grasshopper;
 using Grasshopper.Kernel;
 using Dwight.Data;
@@ -51,6 +53,10 @@ namespace Dwight
     /// </summary>
     public static void DumpSelectionAsGhJson()
     {
+#if NETFRAMEWORK
+      RhinoApp.WriteLine("Dwight: Dump GhJSON is a developer command that needs Rhino 8 (its GhJSON library is .NET 8 only).");
+      return;
+#else
       var doc = Instances.ActiveCanvas?.Document;
       if (doc == null)
       {
@@ -87,6 +93,7 @@ namespace Dwight
       RhinoApp.WriteLine(json);
 
       CanvasWriter.PlaceCopyOffset(doc, json, RhinoApp.WriteLine);
+#endif
     }
 
     /// <summary>
@@ -112,6 +119,10 @@ namespace Dwight
       }
       count = selected.Count;
 
+#if NETFRAMEWORK
+      error = "serialising to GhJSON needs Rhino 8.";
+      return null;
+#else
       try
       {
         var ghDoc = GhJsonGrasshopper.GetSelected();
@@ -123,6 +134,7 @@ namespace Dwight
         error = $"failed to serialise the selection to GhJSON - {ex.Message}";
         return null;
       }
+#endif
     }
 
     /// <summary>The currently selected document objects, or an empty list.</summary>

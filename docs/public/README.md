@@ -1,15 +1,17 @@
 # Dwight documentation
 
-Dwight is a Grasshopper (Rhino 8) plugin that adds five tools to the canvas: Explain, Diagnose, Reorganise, Simplify and Build. Each tool does its exact work in the plugin, in code, and uses a language model for the one part that needs judgement. It runs on your own API key. These pages are what a first-time user needs.
+Dwight is a Grasshopper plugin for Rhino 7, 8 and 9 that adds five tools to the canvas: Explain, Diagnose, Reorganise, Simplify and Build. Each tool does its exact work in the plugin, in code, and uses a language model for the one part that needs judgement. It runs on your own API key, or routes through your own Claude Code or Codex. These pages are what a first-time user needs.
 
 | Page | What it covers |
 | --- | --- |
 | [Install](install.md) | Requirements, installing, adding your first key |
 | [The five tools](verbs.md) | Explain, Diagnose, Reorganise, Simplify, Build: what each does and how to reach it |
-| [Build](build.md) | The tool you talk to: what it can read, plan, build and change today, and the consent card behind every change |
-| [Providers and keys](providers-and-keys.md) | Anthropic, OpenAI, Google, Ollama (local and Cloud); where keys are kept; which models were run live for the chat |
+| [Build](build.md) | The tool you talk to: the direct tools it uses by default, and the card-based chat you can switch back to |
+| [Providers and keys](providers-and-keys.md) | Run on (API key, Claude Code, Codex); Anthropic, OpenAI, Google, Ollama (local and Cloud); where keys are kept; which models were run live for the chat |
 | [Privacy, per verb](privacy.md) | What each verb and each chat tool sends to a model, and what stays on your machine |
-| [Known limitations](known-limitations.md) | What v1 does not do, and where each limit comes from |
+| [Dwight over MCP](mcp.md) | MCP mode: connecting Claude Code, Codex or Claude Desktop, the 38 tools, Activity |
+| [Projects and memory](projects.md) | The preview: projects, what Dwight remembers and how to see or change it |
+| [Known limitations](known-limitations.md) | What Dwight does not do, and where each limit comes from |
 | [Changelog](changelog.md) | What each version contains |
 
 Building from source and the conventions the code keeps are in the repository's [`CONTRIBUTING.md`](../CONTRIBUTING.md) and [`AGENTS.md`](../AGENTS.md).

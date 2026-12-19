@@ -236,7 +236,7 @@ namespace Dwight.Eval
     {
       var canonical = string.Join(";", work.Select(b => string.Join(",", b.Select(g => g.ToString()).OrderBy(x => x, StringComparer.Ordinal))));
       using (var sha = System.Security.Cryptography.SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical))).Substring(0, 12);
+        return Hex.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical))).Substring(0, 12);
     }
 
     /// <summary>Where the run stands right now (poll this from the bridge - the run is asynchronous).</summary>

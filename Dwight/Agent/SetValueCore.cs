@@ -292,6 +292,23 @@ namespace Dwight.Agent
         .FirstOrDefault();
     }
 
+    /// <summary>
+    /// WHICH ROUNDING APPLIES: the one the call names, else the slider's own. A state with no "rounding" used to
+    /// parse as float, so an integer slider quietly became a float slider (gate row 8, S1). The state returned
+    /// carries the current slider's rounding when none was sent; a value that does not fit it is refused by the
+    /// parser exactly as an explicit rounding with that value is ("... is not a whole number; declare 3 or 4").
+    /// A panel, an unread target, or a state that names a rounding comes back unchanged.
+    /// </summary>
+    public static JsonObject KeepRounding(JsonObject state, BuildState current)
+    {
+      if (state == null || current == null || current.Kind != BuildStateKind.Slider) return state;
+      if (state["rounding"] != null) return state;
+      var kept = new JsonObject();
+      foreach (var kv in state) kept[kv.Key] = kv.Value?.DeepClone();
+      kept["rounding"] = current.Rounding.ToString().ToLowerInvariant();
+      return kept;
+    }
+
     /// <summary>The catalogue tool's arguments - {id, state} - onto the same seed the ask uses, so the MCP
     /// face and the panel card validate through one path (<see cref="SetValueAsk.Validate"/>).</summary>
     public static bool TryParseArgs(JsonObject args, out HandoffSeed seed, out ToolResult error)

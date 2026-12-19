@@ -7,8 +7,8 @@ namespace Dwight.Session.Tests
   /// is the case this exists for.</summary>
   public class ProvenanceViewTests
   {
-    private const string Clean = @"C:\work\BESS_clean.gh";
-    private const string Messy = @"C:\work\BESS_messy.gh";
+    private const string Clean = @"C:\work\large_clean.gh";
+    private const string Messy = @"C:\work\large_messy.gh";
 
     // ---- 2+ same-id docs LIVE: own rows only, no interleave, no annotation
 

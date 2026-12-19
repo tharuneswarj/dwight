@@ -20,6 +20,8 @@
       <span class="title"><span class="who">Dwight</span><span class="sep">·</span><span class="act" id="action">History</span></span>
       <button class="iconbtn tlbtn" id="tlbtn" title="Timeline" aria-label="Timeline"><svg class="ic" aria-hidden="true"><use href="#ic-timeline"/></svg></button>
       <button class="iconbtn nbtn" id="nbtn" title="Notes" aria-label="Notes"><svg class="ic" aria-hidden="true"><use href="#ic-note"/></svg><span class="nbadge" id="nbadge" hidden></span></button>
+      <!-- PR B (17 Dec): the live MCP Activity list, one icon away; the icon shows only while MCP mode is on, with this session's change count. -->
+      <button class="iconbtn abtn" id="abtn" title="MCP activity" aria-label="MCP activity" hidden><svg class="ic" aria-hidden="true"><use href="#ic-code"/></svg><span class="nbadge" id="abadge" hidden></span></button>
       <button class="iconbtn" id="mini" title="Minimise" aria-label="Minimise"><svg class="ic" aria-hidden="true"><use href="#ic-minimise"/></svg></button>
     </div>
     <div class="dbody" id="dbody">
@@ -30,6 +32,10 @@
       <div id="notes" class="dpane dnotelist">
         <div class="dset"><div class="swrow"><label>Show notes</label><button class="sw" id="dnotes" role="switch" aria-label="Show notes" aria-checked="true"><i></i></button></div></div>
         <div id="noterows"></div>
+      </div>
+      <div id="activity" class="dpane dactlist">
+        <div class="dset"><div class="swrow"><label id="actreadsword">Show reads</label><button class="sw" id="actreads" role="switch" aria-labelledby="actreadsword" aria-checked="false"><i></i></button></div></div>
+        <div id="actrows"></div>
       </div>
     </div>
   </div>
@@ -61,6 +67,9 @@
     document.getElementById('list').addEventListener('click',onAct);
     document.getElementById('timeline').addEventListener('click',onAct);
     document.getElementById('notes').addEventListener('click',onAct);
+    document.getElementById('activity').addEventListener('click',onAct);
+    document.getElementById('abtn').addEventListener('click',function(){ dockView('activity'); });
+    document.getElementById('actreads').addEventListener('click',function(){ var on=this.getAttribute('aria-checked')!=='true'; this.setAttribute('aria-checked',on?'true':'false'); dwightSend('act:reads:'+(on?'on':'off')); });
   })();
   // Brief DI: one setting with three doors, so the host says when another door moved it.
   function dwightDockNotes(on){ document.getElementById('dnotes').setAttribute('aria-checked',on?'true':'false'); }
@@ -97,8 +106,16 @@
          '<span class="rt"><span class="r1"><span class="ra" title="'+esc(name)+'">'+esc(name)+'</span>'+(st?'<span class="rstate tag'+(st==='failed'?' err':'')+'">'+esc(st)+'</span>':'')+right+'</span>'+
          (sub?'<span class="rs">'+esc(sub)+'</span>':'')+from+'</span></button>';
     });
-    document.getElementById('list').innerHTML = h || '<div class="dock-empty">'+esc(VIEW?VIEW.historyEmpty:'')+'</div>';
+    document.getElementById('list').innerHTML = resumeHtml() + (h || '<div class="dock-empty">'+esc(VIEW?VIEW.historyEmpty:'')+'</div>');
   }
+  // Brief GP: THE RESUME CARD at the top of History, while Projects (preview) is on and the file has a note. Every word is the plugin's.
+  var RESUME=null;
+  function dwightDockResume(json){ try{ RESUME=json?JSON.parse(json):null; }catch(e){ RESUME=null; } drawList(); }
+  function resumeHtml(){ if(!RESUME) return '';
+    var ch=(RESUME.changes||[]).map(function(c){ return '<li><span class="rcw">'+esc(c.words)+'</span><span class="rw">'+esc(c.ago)+'</span></li>'; }).join('');
+    return '<div class="resume" id="resume"><div class="rh">'+esc(RESUME.heading)+'</div><div class="rnote">'+esc(RESUME.note)+'</div>'+
+      (ch?'<ul class="rch">'+ch+'</ul>':'')+
+      (RESUME.open!=null?'<button class="btn sm primary" id="resume-go" data-cmd="open:'+esc(RESUME.open)+'">'+esc(RESUME['continue'])+'</button>':'')+'</div>'; }
 
   // ---- The Timeline, one icon away. Every word arrives from the plugin (HistoryCore); this places them.
   // Leaving it ends a question it was asking and a result it was showing, so neither is waiting on the way back.
@@ -107,7 +124,9 @@
     if(was&&!tl&&VIEW&&(VIEW.confirm||VIEW.note)) dwightSend('hist:no');
     document.body.classList.toggle('timeline',tl);
     document.body.classList.toggle('notes',t==='notes');
+    document.body.classList.toggle('activity',t==='activity');
     if(t==='notes') dwightSend('note:list');   // Brief ED: the pane is read again each time it opens
+    if(t==='activity') dwightSend('act:list');
     drawChrome();
   }
   function eventKeys(){ return ((VIEW&&VIEW.items)||[]).filter(function(i){ return i.type==='event'; }).map(function(i){ return i.key; }); }
@@ -128,10 +147,16 @@
       nb.title=NOTES.heading; nb.setAttribute('aria-label',NOTES.count?NOTES.heading+', '+NOTES.count:NOTES.heading);
       badge.textContent=NOTES.count?String(NOTES.count):''; badge.hidden=!NOTES.count;
     }
+    if(ACT){
+      if(document.body.classList.contains('activity')) document.getElementById('action').textContent=ACT.heading;
+      var ab=document.getElementById('abtn'), abadge=document.getElementById('abadge');
+      ab.hidden=!ACT.on; ab.title=ACT.heading; ab.setAttribute('aria-label',ACT.count?ACT.heading+', '+ACT.count:ACT.heading);
+      abadge.textContent=ACT.count?String(ACT.count):''; abadge.hidden=!ACT.count;
+    }
     document.getElementById('allicon').setAttribute('href',open?'#ic-collapse':'#ic-expand');
     // Rows are frozen while a question is up, and one the walk cuts through is forced open, so the button has nothing true to offer until it is answered.
     all.hidden=!tl||!VIEW||!eventKeys().length||!!VIEW.confirm;
-    nw.hidden=tl||nt||!VIEW;
+    nw.hidden=tl||nt||document.body.classList.contains('activity')||!VIEW;
     document.getElementById('notenew').hidden=!nt||!NOTES;
   }
   // The window came back from a conversation: the three lines go to History, whatever this page last showed.
@@ -226,6 +251,24 @@
          '<span class="rs">'+esc(sub)+'</span></span></button>';
     });
     document.getElementById('noterows').innerHTML = h || '<div class="dock-empty">'+esc(NOTES.empty)+'</div>';
+  }
+  // ---- PR B (17 Dec): the MCP Activity list, newest first. Every word is the plugin's (McpActivity); a row that named components selects them.
+  var ACT=null;
+  function dwightDockActivity(json){ var a; try{ a=JSON.parse(json); }catch(e){ return; } ACT=a;
+    if(!a.on&&document.body.classList.contains('activity')) dockView('list');
+    document.getElementById('actreads').setAttribute('aria-checked',a.reads?'true':'false');
+    document.getElementById('actreadsword').textContent=a.readsLabel||'';
+    drawActivity(); drawChrome(); }
+  function drawActivity(){
+    if(!ACT) return;
+    var h=''; (ACT.rows||[]).forEach(function(r){
+      var st=r.state==='refused'?' failed':'', line=[r.app,r.what].filter(Boolean).join(' \u00b7 ');
+      var cmd=r.select?' data-cmd="act:select:'+esc(r.id)+'"':'';
+      h+='<button class="rec'+st+'"'+cmd+' title="'+esc(r.tool)+'"><span class="ri">'+ic(r.changes?'edit':'list')+'</span>'+
+         '<span class="rt"><span class="r1"><span class="ra">'+esc(line)+'</span><span class="rw">'+esc(r.time)+'</span></span>'+
+         '<span class="rs">'+esc(r.state==='running'?'\u2026':r.summary)+'</span></span></button>';
+    });
+    document.getElementById('actrows').innerHTML = h || '<div class="dock-empty">'+esc(ACT.empty)+'</div>';
   }
   function dwightDockFile(name){ document.getElementById('file').textContent = name || 'Unsaved file'; }
   function dwightDockExpanded(b){

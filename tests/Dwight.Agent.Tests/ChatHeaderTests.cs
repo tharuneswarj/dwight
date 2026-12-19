@@ -49,7 +49,9 @@ namespace Dwight.Agent.Tests
 
         var models = choices.Skip(4).ToList();
         Assert.All(models, c => Assert.Equal("model", c.Group));
-        Assert.Equal(rows.Where(r => r.Agentic).Select(r => r.Id).ToArray(), models.Select(c => c.Id).ToArray());   // exactly the agentic rows, in catalogue order
+        // Exactly the agentic rows, newest first (Tharun, 18 Dec; it was catalogue order).
+        Assert.Equal(ChatHeader.Newest(rows.Where(r => r.Agentic)).Select(r => r.Id).ToArray(), models.Select(c => c.Id).ToArray());
+        Assert.Equal(rows.Where(r => r.Agentic).Select(r => r.Id).OrderBy(x => x), models.Select(c => c.Id).OrderBy(x => x));
         foreach (var m in models) Assert.True(rows.Single(r => r.Id == m.Id).Agentic, provider + " " + m.Id);
         Assert.DoesNotContain(models, c => !rows.Single(r => r.Id == c.Id).Agentic);
       }

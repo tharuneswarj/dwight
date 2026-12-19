@@ -45,7 +45,7 @@ namespace Dwight.Session
 
       var canonical = string.Join("|", tokens);
       using (var sha = SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical)));
+        return Hex.ToHexString(sha.ComputeHash(Encoding.UTF8.GetBytes(canonical)));
     }
   }
 }

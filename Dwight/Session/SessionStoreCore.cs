@@ -120,6 +120,13 @@ namespace Dwight.Session
     [JsonPropertyName("runKey")] public string RunKey { get; set; }
     /// <summary>Brief EC: the name the chat list shows for a run's chat, the verb and the run's time ("Explain, 14:02"). Null for a chat opened on its own, which is named by what the person asked.</summary>
     [JsonPropertyName("runTitle")] public string RunTitle { get; set; }
+    /// <summary>Brief GP: the project this chat is in. Null when it has chosen none (the file's project stands), "" for "No project",
+    /// else the project's id. Absent in a file from an older build, which reads as the file's project.</summary>
+    [JsonPropertyName("projectId")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string ProjectId { get; set; }
+    /// <summary>Brief GP: a chat opened with "New chat without memory". It reads and saves nothing, for its whole life.</summary>
+    [JsonPropertyName("incognito")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Incognito { get; set; }
+    /// <summary>Brief GP part 3b: a project chat with no file. It lives in its project's own record (<c>project-{id}.json</c>), never a file's.</summary>
+    [JsonPropertyName("projectChat")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? ProjectChat { get; set; }
     [JsonExtensionData] public Dictionary<string, JsonElement> Extra { get; set; }
   }
 

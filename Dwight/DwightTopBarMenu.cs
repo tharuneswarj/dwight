@@ -191,6 +191,12 @@ namespace Dwight
       mantis.DropDownItems.Add(new ToolStripSeparator());
 #endif
 
+      // ADR-109: the MCP server. Streamline redesign (17 Dec): the submenu shows only while MCP mode is on (Settings, MCP page);
+      // with it off there is no MCP item and no command anywhere in the menu.
+      var mcp = Dwight.Mcp.McpHost.BuildMenu(AddSub);
+      mantis.DropDownItems.Add(mcp);
+      mantis.DropDownOpening += (s, e) => { try { mcp.Visible = Dwight.Mcp.McpHost.ModeOn; } catch { } };
+
       var restart = new ToolStripMenuItem("Restart Dwight");   // kill switch: drop a wedged task, reset
       restart.Click += (s, e) => DwightCanvasPopup.Safe(() => DwightSession.Restart());
       mantis.DropDownItems.Add(restart);

@@ -5,7 +5,7 @@
        the BCL - no MSAGL - so this project references neither. Run: dotnet test tests/Dwight.Segment.Tests -->
 
   <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
+    <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>
@@ -26,6 +26,7 @@
     <Compile Include="..\..\Dwight\Segment\Betweenness.cs" Link="segment\Betweenness.cs" />
     <Compile Include="..\..\Dwight\Segment\Stage2.cs" Link="segment\Stage2.cs" />
     <Compile Include="..\..\Dwight\Segment\Segmenter.cs" Link="segment\Segmenter.cs" />
+    <Compile Include="..\..\Dwight\Segment\AcyclicGroups.cs" Link="segment\AcyclicGroups.cs" />
     <Compile Include="..\..\Dwight\Segment\SegmentScorer.cs" Link="segment\SegmentScorer.cs" />
     <!-- CommunityDetector is parked for Stage 2 but still compiled + tested so it does not bit-rot. -->
     <Compile Include="..\..\Dwight\Segment\CommunityDetector.cs" Link="segment\CommunityDetector.cs" />

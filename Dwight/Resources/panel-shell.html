@@ -111,6 +111,7 @@
   // action re-runs the nested layout only (no re-segment, no LLM), so switching is instant and free. Four modes
   // (RR2) with a one-line tooltip each.
   var ARR_MODES=[
+    ['flow','Flow','Every wire runs left to right, groups as bands.'],
     ['compact','Compact','Dense, balanced packing - the general-purpose read.'],
     ['hchain','Chain','One left-to-right row - reads like a sentence.'],
     ['vertical','Vertical','One top-to-bottom column - the vertical read.'],
@@ -479,6 +480,10 @@
     var cost=_hdrEl('button','linecost',null,s.cost.title||s.cost.text); cost.id='hdr-cost'; cost.setAttribute('aria-label',s.cost.title||s.cost.text);
     cost.appendChild(_hdrEl('span','lbl',s.cost.text)); cost.onclick=function(){ dwightSend('hdr:usage'); };
     bar.appendChild(cost);
+    // Brief GP: the chat's project, or "No project", or "Without memory". Only while Projects (preview) is on: the host sends none otherwise.
+    if(s.project){ var pj=_hdrEl('button','projchip'+(s.project.incognito?' incog':''),s.project.text,s.project.title); pj.id='hdr-project'; pj.setAttribute('aria-label','Project: '+s.project.text);
+      pj.onclick=function(){ dwightHdrMenu('project'); }; bar.appendChild(pj); }
+    _projCard();
     var icons=_hdrEl('span','icons');
     icons.appendChild(_hdrIcon('hdr-model','','model',s.model.title,function(){ dwightHdrMenu('model'); }));
     icons.appendChild(_hdrIcon('hdr-approval','',s.approval.mode,s.approval.title,function(){ dwightHdrMenu('approval'); }));
@@ -496,13 +501,36 @@
     var old=bar.querySelector('.chipmenu'); if(old) old.remove();
     if(_hdrOpen===which){ _hdrOpen=null; return; }
     _hdrOpen=which; var menu=_hdrEl('div','chipmenu'); menu.id='hdr-menu';
-    var list=(which==='model'?_hdr.model.choices:_hdr.approval.choices), grp=null;
+    var list=(which==='model'?_hdr.model.choices:which==='project'?((_hdr.project&&_hdr.project.choices)||[]):_hdr.approval.choices), grp=null;
     for(var i=0;i<list.length;i++){ (function(c){
-      if(c.group && c.group!==grp){ grp=c.group; var g=_hdrEl('div','grp',c.group==='posture'?'Profile':'Models that run the chat'); g.setAttribute('role','heading'); g.setAttribute('aria-level','3'); menu.appendChild(g); }
+      if(c.group && c.group!==grp){ grp=c.group; var g=_hdrEl('div','grp',which==='project'?c.group:c.group==='posture'?'Profile':'Models that run the chat'); g.setAttribute('role','heading'); g.setAttribute('aria-level','3'); menu.appendChild(g); }
       var b=_hdrEl('button','it'+(c.on?' on':''),c.label,c.title); b.onclick=function(){ _hdrOpen=null; dwightSend('hdr:'+which+':'+c.id); }; menu.appendChild(b);
     })(list[i]); }
     bar.appendChild(menu);
   }
+
+  // Brief GP: THE FIRST-CHAT CARD, at the foot of the thread, drawn from the header's document. One click, and it never takes the text box.
+  function _projCard(){
+    var old=document.getElementById('projcard'); if(old) old.remove();
+    var th=document.getElementById('thread'); var c=_hdr&&_hdr.project&&_hdr.project.card; if(!th||!c) return;
+    var card=_hdrEl('div','projcard'); card.id='projcard'; card.setAttribute('role','group'); card.setAttribute('aria-label','Choose a project for this file');
+    card.appendChild(_hdrEl('div','pclead','Keep this file in a project? Its memory then comes with every chat on it.'));
+    var row=_hdrEl('div','pcrow');
+    if(c.suggestId){ var add=_hdrEl('button','btn sm primary','Add to '+c.suggestName); add.id='pc-add'; add.onclick=function(){ dwightSend('hdr:project:p:'+c.suggestId); }; row.appendChild(add); }
+    var name=document.createElement('input'); name.type='text'; name.className='pcname'; name.id='pc-name'; name.value=c.newName||''; name.setAttribute('value',c.newName||''); name.setAttribute('aria-label','New project name'); name.maxLength=80; row.appendChild(name);
+    var mk=_hdrEl('button','btn sm','New project'); mk.id='pc-new'; mk.onclick=function(){ var v=(name.value||'').trim(); if(v) dwightSend('hdr:project:new:'+v); }; row.appendChild(mk);
+    var no=_hdrEl('button','btn sm ghost','No project'); no.id='pc-none'; no.onclick=function(){ dwightSend('hdr:project:decline'); }; row.appendChild(no);
+    card.appendChild(row); th.appendChild(card);
+  }
+  // Brief GP: THE MEMORY CHIP under a turn that saved to memory. View opens the file; Undo puts back what the save found, and the host says
+  // "Undone" or why not. Live only: the file is the record.
+  function dwightMemoryChip(json){ var d; try{ d=JSON.parse(json); }catch(e){ return; } var th=document.getElementById('thread'); if(!th) return;
+    var chip=_hdrEl('div','memchip'); chip.id='memchip-'+d.id; chip.appendChild(_hdrEl('span','mclbl',d.text));
+    var v=_hdrEl('button','btn sm ghost','View'); v.onclick=function(){ dwightSend('hdr:mem:view:'+d.id); }; chip.appendChild(v);
+    var u=_hdrEl('button','btn sm ghost','Undo'); u.className+=' mcundo'; u.onclick=function(){ u.disabled=true; dwightSend('hdr:mem:undo:'+d.id); }; chip.appendChild(u);
+    var pc=document.getElementById('projcard'); if(pc) th.insertBefore(chip,pc); else th.appendChild(chip); }
+  function dwightMemoryChipDone(id,words){ var chip=document.getElementById('memchip-'+id); if(!chip) return; var l=chip.querySelector('.mclbl'); if(l) l.textContent=words;
+    var u=chip.querySelector('.mcundo'); if(u){ if(words==='Undone') u.remove(); else u.disabled=false; } }
 
   // Lane D: THE COMPOSER, multi-line. Enter sends; Shift+Enter breaks the line, as every chat surface does.
   // These replaced logic that was written INLINE, inside a string inside a string, as escaped-quote

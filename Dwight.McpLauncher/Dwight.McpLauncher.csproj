@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dwight-mcp.exe: the small program Claude Desktop starts from its config to reach Dwight's MCP server inside Grasshopper
+       (stdio in, HTTP to 127.0.0.1 out). .NET Framework 4.8, which every supported Windows has, with no package beyond the base
+       library, so it is one file. No installer and no admin rights: Dwight.gha embeds it and writes it to %APPDATA%\Dwight\bin
+       when the person connects Claude Desktop. The logic is in Dwight/Mcp/McpLauncherCore.cs, shared with the tests. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>dwight-mcp</AssemblyName>
+    <RootNamespace>Dwight.McpLauncher</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>1.1.0</Version>
+    <Company>Tharun Eswar</Company>
+    <Product>Dwight</Product>
+    <Description>Connects Claude Desktop to Dwight's MCP server in Grasshopper.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Dwight\Mcp\McpLauncherCore.cs" Link="McpLauncherCore.cs" />
+  </ItemGroup>
+</Project>

@@ -5,7 +5,7 @@ Thanks for your interest. Dwight is a Grasshopper (Rhino 8) plugin that adds fiv
 ## Prerequisites
 
 - A clean clone builds and passes the whole suite without Rhino installed: the Grasshopper and RhinoCommon assemblies come from the `Grasshopper` NuGet package, and `EnableWindowsTargeting` handles the Windows target. Rhino 8.24+ is needed only to run the plugin.
-- The .NET SDK pinned in [`global.json`](global.json). The plugin targets `net7.0-windows`; `EnableWindowsTargeting` lets it build on any Windows machine without Rhino installed.
+- The .NET SDK pinned in [`global.json`](global.json). The plugin targets `net8.0-windows`; `EnableWindowsTargeting` lets it build on any Windows machine without Rhino installed.
 - Rhino 8 (8.24 or later) to actually run the plugin. The headless test projects need no Rhino.
 - Node.js and Python 3 for the gate scripts under `tools/` (CI uses the runner's preinstalled versions), and Chrome or Chromium on the PATH for the token-alias gate.
 

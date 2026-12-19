@@ -28,7 +28,7 @@ namespace Dwight.Feedback
     {
       if (file == null) return null;
       using (var sha = SHA256.Create())
-        return Convert.ToHexString(sha.ComputeHash(file), 0, 8);
+        return Hex.ToHexString(sha.ComputeHash(file), 0, 8);
     }
 
     /// <summary>"0.9.0+2331576 · Release 78E49132F60B43EF", or the version alone where the file could not be read.</summary>
