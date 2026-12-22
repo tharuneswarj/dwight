@@ -198,6 +198,9 @@ namespace Dwight.Agent.Tests
       var unpriced = SpendMath.Sum(new[] { new StoredSpend { CostText = "local · free" }, new StoredSpend { CostText = "local · free" }, new StoredSpend { CostText = "local · free" } });
       Assert.Equal("not priced · 3 turns", ChatHeader.CostChip(unpriced));
 
+      // Brief GT: on Claude Code and Codex the line names the app; there is no price of Dwight's and no step budget there.
+      Assert.Contains("\"text\":\"on your own Codex\"", ChatHeader.Json(new ChatHeaderInput { Engine = "Codex" }));
+      Assert.DoesNotContain("steps a turn", ChatHeader.Json(new ChatHeaderInput { Engine = "Codex" }));
       Assert.Equal("no turns yet", ChatHeader.CostChip(SpendMath.Sum(new StoredSpend[0])));
     }
 

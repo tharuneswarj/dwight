@@ -14,10 +14,10 @@
 
   <PropertyGroup>
     <!-- Assembly / Yak metadata -->
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Title>Dwight</Title>
     <Company>Tharun Eswar</Company>
-    <Description>A Grasshopper plugin for Rhino 8 that adds five tools to the canvas (Explain, Diagnose, Reorganise, Simplify and Build), each doing its exact work in code and using a language model for the one part that needs judgement; open source (Apache-2.0), on your own API key or fully local with Ollama.</Description>
+    <Description>A Grasshopper plugin for Rhino 7, 8 and 9 that adds five tools to the canvas (Explain, Diagnose, Reorganise, Simplify and Build), each doing its exact work in code and using a language model for the one part that needs judgement; open source (Apache-2.0), on your own API key, your own Claude Code or Codex, or fully local with Ollama.</Description>
   </PropertyGroup>
 
   <ItemGroup>

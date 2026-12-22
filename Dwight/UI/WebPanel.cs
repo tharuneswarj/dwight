@@ -34,6 +34,7 @@ namespace Dwight.UI
     public Action<string> OnChat;                        // Scaffold: a chat message arrived (set by DwightScaffold)
     public Action<string> OnChatImage;                   // Brief DX: the composer's image: "pick", "clear", "big", "type", "want:SHA", or a paste's or a drop's data URL
     public Action<string> OnConsent;                     // Scaffold WP-3: a mutation-consent card was approved
+    public Action<string> OnEngineAsk;                   // Brief GT: the person's answer to what Claude Code or Codex asked, as the shell's JSON
     public Action<string> OnHeader;                      // Brief AO: a chat-header chip was changed ("model:ID", "approval:MODE", "full:on|off")
 
     /// <summary>#291: a grounded id in the agent's prose was clicked ("the Loft (42)"), or a message's
@@ -178,6 +179,10 @@ namespace Dwight.UI
 
     // ---- the page the window is showing; the window itself is owned by the GH window (DwightDock) ---------
 
+    /// <summary>Brief GU: draws the open chat's foot line again; set by the chat.</summary>
+    public Action OnRedrawHeader;
+    internal static void RedrawHeader() { try { _current?.OnRedrawHeader?.Invoke(); } catch { } }
+
     private static WebPanel _current;
 
     /// <summary>Close every conversation (the Restart-Dwight hard reset): the one showing and one left running.</summary>
@@ -236,6 +241,7 @@ namespace Dwight.UI
       // from a persisted thread posts an id that no longer exists and is refused honestly.
       if (cmd.StartsWith("consent:", StringComparison.Ordinal)) { OnConsent?.Invoke(cmd.Substring(8)); return; }
       if (cmd.StartsWith("hdr:", StringComparison.Ordinal)) { OnHeader?.Invoke(cmd.Substring(4)); return; }
+      if (cmd.StartsWith("engask:", StringComparison.Ordinal)) { OnEngineAsk?.Invoke(cmd.Substring(7)); return; }
       if (cmd.StartsWith("arrange:", StringComparison.Ordinal)) { OnArrange?.Invoke(cmd.Substring(8)); return; }
       if (cmd.StartsWith("simplifyapply:", StringComparison.Ordinal)) { OnSimplifyApplySelected?.Invoke(ParseInts(cmd.Substring(14))); return; }
       if (cmd.StartsWith("toscript:", StringComparison.Ordinal)) { OnToScript?.Invoke(cmd.Substring(9)); return; }   // WP-4: replace | alongside
@@ -667,6 +673,10 @@ namespace Dwight.UI
 
     /// <summary>Brief GP: a chip under the turn for one memory write, with View and Undo. Live only.</summary>
     public void ShowMemoryChip(string json) => Run($"dwightMemoryChip({Js(json)})");
+
+    /// <summary>Brief GT: a question from Claude Code or Codex, at the foot of the thread, and the line it leaves once answered (empty: nothing).</summary>
+    public void ShowEngineAsk(string json) => Run($"dwightEngineAsk({Js(json)})");
+    public void EngineAskDone(string id, string words) => Run($"dwightEngineAskDone({Js(id)},{Js(words ?? "")})");
 
     /// <summary>Brief GP: the chip's Undo came back: "Undone", or why not.</summary>
     public void MemoryChipDone(int id, string words) => Run($"dwightMemoryChipDone({id},{Js(words)})");

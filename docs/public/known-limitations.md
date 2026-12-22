@@ -57,6 +57,13 @@ The 25 October runs used one small definition, and the refusal path for a damage
 
 Windows, with Rhino 7, Rhino 8.24 or later, or Rhino 9. macOS is not supported (keys are held in the Windows Credential Manager).
 
+## Run on: Claude Code or Codex
+
+- **Dwight cannot undo what the app does outside the canvas.** A change to the definition is one Ctrl-Z, as always. A file it edits, a command it runs or a message it sends through an MCP server is not Dwight's to take back; read the card before you allow it.
+- **The app's session lasts as long as Dwight keeps it open.** Closing Rhino ends it. The chat is still there, and the app is given its words again, but not files it had read or an "Allow for this chat".
+- **What works in the app's own window may not all work here.** Its full-screen commands and its background tasks are not available in the chat.
+- **Explain, Diagnose, Reorganise and Simplify do not use the web or your files.** Only the Build chat does.
+
 ## What the card-based chat does not do
 
 The limits below are the 1.0 chat's, which you get with `"ChatTools": "guarded"` in `settings.json`. The 1.1 chat works with the direct tools by default and does not have them: it reaches Rhino, runs scripts and changes existing components itself, each change one Ctrl-Z ([mcp.md](mcp.md) lists the tools).

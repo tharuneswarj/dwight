@@ -7,15 +7,16 @@ name: Dwight
 version: 0.1.0
 authors:
   - Tharun Eswar
-# The description is Tharun's text of 5 November 2026 (a short line, then a paragraph; the blank line is a
+# The description is Tharun's text of 5 November 2026, brought up to 1.1 in Brief GT (a short line, then a paragraph; the blank line is a
 # paragraph break in a folded block). PublicCopyTests pins both sentences; change them together.
 description: >
   AI inside the Grasshopper canvas. Explain, diagnose, reorganise, simplify or build any
-  selection. Your own API key, or fully local with Ollama.
+  selection. Runs on your own API key, your own Claude Code or Codex, or fully local with Ollama.
 
   Select some components, press Ctrl+Shift+Right-click, pick a tool. The model does the
   judgement. The plugin handles everything exact in C#, like component ids, positions,
-  group boundaries and wiring, and checks every change it makes. Open source.
+  group boundaries and wiring, and checks every change it makes. MCP mode
+  opens Grasshopper and Rhino to Claude Code, Codex or Claude Desktop. Open source.
   Windows, Rhino 8.24+. Docs at dwight.tha.run.
 url: "https://github.com/tharuneswarj/dwight"
 icon: icon.png

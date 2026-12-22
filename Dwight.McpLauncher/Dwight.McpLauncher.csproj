@@ -11,7 +11,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Company>Tharun Eswar</Company>
     <Product>Dwight</Product>
     <Description>Connects Claude Desktop to Dwight's MCP server in Grasshopper.</Description>

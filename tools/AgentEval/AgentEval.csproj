@@ -59,6 +59,7 @@
     <Compile Include="..\..\Dwight\Agent\ChatAnswerBudget.cs" Link="linked\Agent\ChatAnswerBudget.cs" />
     <Compile Include="..\..\Dwight\Agent\ChatChrome.cs" Link="linked\Agent\ChatChrome.cs" />
     <Compile Include="..\..\Dwight\Agent\ChatHeader.cs" Link="linked\Agent\ChatHeader.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\EngineModels.cs" Link="claudecode\EngineModels.cs" />
     <Compile Include="..\..\Dwight\Agent\ChatToTranscript.cs" Link="linked\Agent\ChatToTranscript.cs" />
     <Compile Include="..\..\Dwight\Agent\ComponentStamp.cs" Link="linked\Agent\ComponentStamp.cs" />
     <Compile Include="..\..\Dwight\Agent\ConsentCard.cs" Link="linked\Agent\ConsentCard.cs" />

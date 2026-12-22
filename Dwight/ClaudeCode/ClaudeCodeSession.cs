@@ -62,34 +62,46 @@ namespace Dwight.ClaudeCode
 
     /// <summary>Send one message and wait for its result. Throws <see cref="OperationCanceledException"/> when <paramref name="cancel"/>
     /// fires (the process is killed first), or <see cref="LlmException"/> when the process ends before a result.</summary>
-    public ClaudeTurn Ask(string text, CancellationToken cancel) => Ask(text, cancel, null);
+    public ClaudeTurn Ask(string text, CancellationToken cancel) => Ask(new EngineMessage { Text = text }, cancel, null, false);
 
-    /// <summary>Brief GR: as above, reporting each tool the conversation calls while the turn runs.</summary>
-    public ClaudeTurn Ask(string text, CancellationToken cancel, Action<string> onTool)
+    /// <summary>How long a chat turn that was stopped has to end by itself before its process is killed.</summary>
+    public static TimeSpan StopGrace = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Brief GR, GT: as above, with the message's images, reporting through <paramref name="hooks"/> while the turn runs. With
+    /// <paramref name="keepOnStop"/> a cancel interrupts the turn and keeps the conversation, and the process is killed only when it has
+    /// not ended the turn in <see cref="StopGrace"/>.
+    /// </summary>
+    public ClaudeTurn Ask(EngineMessage message, CancellationToken cancel, EngineHooks hooks, bool keepOnStop)
     {
       lock (_gate)
       {
         cancel.ThrowIfCancellationRequested();
         _asked++;
         LastUsedUtc = DateTime.UtcNow;
-        using (cancel.Register(() => { try { _process.Kill(); } catch { } }))
+        while (_lines.TryTake(out _)) { }   // what arrived after the last turn ended belongs to no turn
+        using (keepOnStop ? default(CancellationTokenRegistration) : cancel.Register(() => { try { _process.Kill(); } catch { } }))
         {
-          try { _process.WriteLine(ClaudeStream.UserLine(text)); }
+          try { Write(ClaudeStream.UserLine(message)); }
           catch (Exception) when (cancel.IsCancellationRequested) { throw new OperationCanceledException(cancel); }
           catch (Exception ex) { throw new LlmException("Dwight could not talk to Claude Code: " + ex.Message + Tail()); }
 
-          var turn = new ClaudeTurn { OnTool = onTool };
-          while (!turn.Done)
+          var turn = new ClaudeTurn { Hooks = hooks, Write = line => { try { Write(line); } catch { } } };
+          try
           {
-            string line;
-            try
+            while (!turn.Done)
             {
-              if (!_lines.TryTake(out line, Timeout.Infinite, cancel)) break;   // false: the output ended
+              string line;
+              try
+              {
+                if (!_lines.TryTake(out line, Timeout.Infinite, cancel)) break;   // false: the output ended
+              }
+              catch (OperationCanceledException) { if (keepOnStop) Interrupt(turn); throw; }
+              catch (InvalidOperationException) { break; }
+              ClaudeStream.Read(line, turn);
             }
-            catch (OperationCanceledException) { throw; }
-            catch (InvalidOperationException) { break; }
-            ClaudeStream.Read(line, turn);
           }
+          finally { Withdraw(turn); }
           cancel.ThrowIfCancellationRequested();
           LastUsedUtc = DateTime.UtcNow;
           if (!turn.Done) throw new LlmException("Claude Code stopped before it answered." + Tail());
@@ -97,6 +109,35 @@ namespace Dwight.ClaudeCode
         }
       }
     }
+
+    /// <summary>The questions still waiting when a turn ends need no answer any more.</summary>
+    private static void Withdraw(ClaudeTurn turn)
+    {
+      foreach (var a in turn.Asks.Values) if (!a.Done) { a.Withdraw(); turn.Hooks?.Gone(a.Id); }
+    }
+
+    /// <summary>End the running turn and read it to its result, so the next message starts clean. Kills the process when it does not end.</summary>
+    private void Interrupt(ClaudeTurn turn)
+    {
+      Withdraw(turn);
+      turn.Hooks = null;   // a question that arrives now is answered no, and nothing more is reported
+      try
+      {
+        Write(ClaudeStream.InterruptLine());
+        var until = DateTime.UtcNow + StopGrace;
+        while (!turn.Done)
+        {
+          var left = until - DateTime.UtcNow;
+          if (left <= TimeSpan.Zero || !_lines.TryTake(out var line, left)) break;
+          ClaudeStream.Read(line, turn);
+        }
+      }
+      catch { }
+      if (!turn.Done) { try { _process.Kill(); } catch { } }
+    }
+
+    /// <summary>One line to the process. An answer to a question comes from another thread than the turn's.</summary>
+    private void Write(string line) { lock (_process) _process.WriteLine(line); }
 
     private string Tail()
     {

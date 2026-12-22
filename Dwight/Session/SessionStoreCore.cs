@@ -113,6 +113,9 @@ namespace Dwight.Session
     /// <summary>Brief AO (the chat header): this conversation's own model pin and posture. Empty/null mean "use the Settings default".</summary>
     [JsonPropertyName("modelId")] public string ModelId { get; set; }
     [JsonPropertyName("posture")] public string Posture { get; set; }
+    /// <summary>Brief GU: this conversation's own pick of a Claude Code or Codex model ("claudecode:opus"). Null uses the one in Settings.
+    /// Beside <see cref="ModelId"/>, so a chat keeps its API key model when Run on changes and back.</summary>
+    [JsonPropertyName("engineModel")] [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string EngineModel { get; set; }
     /// <summary>What each turn cost (minor 4). The chat's total is computed from these when read, never stored.
     /// Absent in a file from an older build, which reads as no turns and costs nothing to read.</summary>
     [JsonPropertyName("turns")] public List<StoredSpend> Turns { get; set; }

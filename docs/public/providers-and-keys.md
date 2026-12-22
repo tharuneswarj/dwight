@@ -6,7 +6,10 @@
 
 - **API key**: Dwight calls the provider you choose, with your own key. The rest of this page is about this choice.
 - **Claude Code**: Dwight routes through your own installed Claude Code, signed in with your own account. Dwight keeps one Claude Code process warm, so a tool answers in seconds. Dwight has no sign-in of its own; if Claude Code is signed out, Settings says so and offers **Sign in**, which opens Claude Code's own.
-- **Codex**: Dwight routes through your own installed Codex (`codex app-server`), using your own `codex login`; **Sign in** opens Codex's own. **Codex model** lists the models Codex offers your account; left empty, it is Codex's default.
+- **Codex**: Dwight routes through your own installed Codex (`codex app-server`), using your own `codex login`; **Sign in** opens Codex's own.
+**The models are the app's own.** On Claude Code or Codex, Dwight lists the models that app offers your account, not a list of its own. **Claude Code model** or **Codex model**, under **Run on**, sets the one all five tools use; a Build chat can choose another with the model icon under its text box. Left on the app's default, the app chooses, and the line under the Build chat's text box names the model that ran. When a new model comes out, update Claude Code or Codex, and it shows in Dwight.
+
+**The Build chat is the app itself.** On Claude Code or Codex, the Build chat has everything that app has in a terminal, beside Dwight's own tools: web search and web pages, your files, the shell, and your own MCP servers, plugins and skills. It works in the folder your definition is saved in. The app's own permission settings decide what it may do without asking; anything else it asks on a card in the chat, where you allow it once, allow it for this chat, or refuse. You can attach any file, not only an image. Settings does not show Approval, Steps per turn, Full control or Web search there, because they belong to the API key chat. Explain, Diagnose, Reorganise and Simplify use only the app's model. What this means for your data is in [Privacy](privacy.md#run-on-claude-code-or-codex).
 
 With Claude Code or Codex, the five tools and the Build chat run on that app's models and within its plan's limits. Dwight does not price those runs in Usage.
 
@@ -35,6 +38,8 @@ Keys are stored in the **Windows Credential Manager**, one entry per cloud provi
 In **fully-local** mode (Ollama local) Dwight builds only a localhost connection for the model: there is no code path that sends it to a cloud endpoint, and Settings shows a "Fully local. Nothing leaves your machine." badge. Web search, which is off by default, is the one exception: with it on, search queries go to ollama.com (see Web search below).
 
 ## Web search
+
+This is about Run on: API key. Claude Code and Codex use their own web access.
 
 Web search is optional, off by default, and is run through your provider. Dwight never fetches a page itself.
 

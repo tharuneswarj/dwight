@@ -11,7 +11,7 @@ namespace Dwight.Codex
 {
   /// <summary>
   /// Brief GS (GH-free): one warm <c>codex app-server</c> process and the JSON-RPC over its stdio. Requests wait for their answer by id;
-  /// requests from Codex (approvals) are answered at once by <see cref="CodexProtocol.Answer"/>; notifications go to the turn running on
+  /// requests from Codex (approvals) are answered at once by <see cref="CodexProtocol.Answer"/>, or on a chat's turn by the person; notifications go to the turn running on
   /// their thread. Many threads share the process: each verb's request is a thread of its own, each Build chat thread is one.
   /// </summary>
   internal sealed class CodexHost : IDisposable
@@ -83,19 +83,28 @@ namespace Dwight.Codex
 
     public JsonElement Account(CancellationToken cancel = default) => Call("account/read", new JsonObject(), cancel);
 
-    /// <summary>Start a thread and return its id.</summary>
-    public string StartThread(string model, string cwd, string developer, string mcpUrl, string mcpToken, CancellationToken cancel = default)
+    /// <summary>Start a verb's thread and return its id.</summary>
+    public string StartThread(string model, string cwd, string developer, CancellationToken cancel = default) =>
+      Started(Call("thread/start", CodexProtocol.ThreadStartParams(model, cwd, developer, UserServers(cancel)), cancel));
+
+    /// <summary>Brief GT: start a Build chat's thread, with the person's own Codex and Dwight's chat endpoint.</summary>
+    public string StartChatThread(string model, string cwd, string developer, string mcpUrl, string mcpToken, CancellationToken cancel = default) =>
+      Started(Call("thread/start", CodexProtocol.ChatThreadStartParams(model, cwd, developer, mcpUrl, mcpToken, UserServers(cancel)), cancel));
+
+    private static string Started(JsonElement r)
     {
-      var r = Call("thread/start", CodexProtocol.ThreadStartParams(model, cwd, developer, mcpUrl, mcpToken, UserServers(cancel)), cancel);
       var id = r.TryGetProperty("thread", out var t) ? CodexProtocol.Str(t, "id") : null;
       if (string.IsNullOrEmpty(id)) throw new LlmException("Codex did not start a conversation.");
       return id;
     }
 
     /// <summary>Run one turn on a thread and wait for it to end. A Stop interrupts it and throws <see cref="OperationCanceledException"/>.</summary>
-    public CodexTurn Ask(string threadId, string text, Action<string> onTool, CancellationToken cancel)
+    public CodexTurn Ask(string threadId, string text, CancellationToken cancel) => Ask(threadId, new EngineMessage { Text = text }, null, cancel);
+
+    /// <summary>Brief GT: as above with the message's images, reporting through <paramref name="hooks"/>, which also hears what Codex asks.</summary>
+    public CodexTurn Ask(string threadId, EngineMessage message, EngineHooks hooks, CancellationToken cancel)
     {
-      var turn = new CodexTurn { ThreadId = threadId, OnTool = onTool };
+      var turn = new CodexTurn { ThreadId = threadId, Hooks = hooks };
       lock (_gate)
       {
         if (_ended) throw new LlmException(StoppedSentence);
@@ -103,7 +112,7 @@ namespace Dwight.Codex
       }
       try
       {
-        var r = Call("turn/start", CodexProtocol.TurnStartParams(threadId, text), cancel);
+        var r = Call("turn/start", CodexProtocol.TurnStartParams(threadId, message), cancel);
         if (turn.TurnId == null && r.TryGetProperty("turn", out var t)) turn.TurnId = CodexProtocol.Str(t, "id");
         try { turn.Finished.Wait(cancel); }
         catch (OperationCanceledException)
@@ -114,7 +123,11 @@ namespace Dwight.Codex
         }
         return turn;
       }
-      finally { lock (_gate) { if (_turns.TryGetValue(threadId, out var cur) && ReferenceEquals(cur, turn)) _turns.Remove(threadId); } }
+      finally
+      {
+        lock (_gate) { if (_turns.TryGetValue(threadId, out var cur) && ReferenceEquals(cur, turn)) _turns.Remove(threadId); }
+        foreach (var a in turn.Asks.Values) if (!a.Done) { a.Withdraw(); hooks?.Gone(a.Id); }
+      }
     }
 
     public const string StoppedSentence = "Codex stopped. Dwight starts it again with the next request.";
@@ -161,11 +174,22 @@ namespace Dwight.Codex
         }
         if (method != null && hasId)
         {
-          var answer = CodexProtocol.Answer(method, prms);
-          var reply = new JsonObject { ["id"] = JsonNode.Parse(idEl.GetRawText()) };
-          if (answer != null) reply["result"] = answer;
-          else reply["error"] = new JsonObject { ["code"] = -32601, ["message"] = "Dwight does not handle " + method };
-          Write(reply);
+          var raw = idEl.GetRawText();
+          void Reply(JsonNode answer)
+          {
+            var reply = new JsonObject { ["id"] = JsonNode.Parse(raw) };
+            if (answer != null) reply["result"] = answer;
+            else reply["error"] = new JsonObject { ["code"] = -32601, ["message"] = "Dwight does not handle " + method };
+            try { Write(reply); } catch { }
+          }
+          // Brief GT: on a chat's turn the person answers; anywhere else, and for Dwight's own endpoint, the standing answer does.
+          CodexTurn asking = null;
+          var on = CodexProtocol.Str(prms, "threadId") ?? CodexProtocol.Str(prms, "conversationId");
+          if (on != null) lock (_gate) _turns.TryGetValue(on, out asking);
+          var ask = asking?.Hooks?.OnAsk == null ? null : CodexProtocol.AskFor("cx-" + raw.Trim('"'), method, prms, asking.Files, Reply);
+          if (ask == null) { Reply(CodexProtocol.Answer(method, prms)); return; }
+          asking.Asks[raw] = ask;
+          try { asking.Hooks.OnAsk(ask); } catch { ask.Answer(new EngineReply()); }
           return;
         }
         if (method != null)

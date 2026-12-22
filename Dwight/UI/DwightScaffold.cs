@@ -84,7 +84,7 @@ namespace Dwight.UI
       // the persisted thread are one shape from the first frame (#153 applied to chat).
       CommandHistory.StartThread(doc, threadId, "dw",
                                  projectChatOf != null ? System.Net.WebUtility.HtmlEncode(ProjectChatLine(projectChatOf)) :
-                                 doc == null ? NoDocumentNotice : GreetingHtml() + ChatHeader.OpeningScriptsHtml(ApprovalMode.Normalise(DwightSettings.Current.ApprovalMode), DwightSettings.Current.FullControl),
+                                 doc == null ? NoDocumentNotice : GreetingHtml() + (Dwight.Codex.LocalEngine.On ? "" : ChatHeader.OpeningScriptsHtml(ApprovalMode.Normalise(DwightSettings.Current.ApprovalMode), DwightSettings.Current.FullControl)),
                                  // Brief AL: the Settings default is copied onto the thread ONCE, here; the thread keeps its own from now on.
                                  ApprovalMode.Normalise(DwightSettings.Current.ApprovalMode),
                                  DwightSettings.Current.FullControl);   // U90: copied once; the thread keeps its own
@@ -219,6 +219,8 @@ namespace Dwight.UI
       Wire(panel, doc, threadId);
 
     /// <summary>Render the whole thread onto the panel and wire the (live) input. Used by both open and reopen.</summary>
+    private static bool _engineWatched;
+
     private static void Wire(IResultPanel panel, GH_Document doc, string threadId)
     {
       var json = RenderThread(doc, threadId);
@@ -229,13 +231,18 @@ namespace Dwight.UI
         wp.OnChat = text => OnUserMessage(wp, doc, threadId, text);
         wp.OnChatImage = what => OnChatImage(wp, doc, threadId, what);
         wp.OnConsent = token => OnConsentClick(wp, doc, threadId, token);
+        wp.OnEngineAsk = json => OnEngineAnswer(wp, threadId, json);
+        if (!_engineWatched) { _engineWatched = true; Dwight.Codex.LocalEngine.Changed += () => Ui(WebPanel.RedrawHeader); }
+        wp.OnRedrawHeader = () => RefreshHeader(wp, doc, threadId);   // Brief GU: a model list that arrives, or a change in Settings, shows in the open chat
         wp.OnHeader = cmd => OnHeaderCommand(wp, doc, threadId, cmd);
         wp.OnAnchor = ids => OnAnchorClick(wp, doc, threadId, ids);
         wp.OnExplainRegion = address => OnExplainRegionClick(wp, doc, threadId, address);
         wp.SetChat(json);
         // Brief DX: the chip is this thread's. The shell keeps one per page, and a chip left from another chat would say a picture goes with a message it does not go with.
         RedrawChip(wp, doc, threadId);
+        Dwight.Codex.LocalEngine.AskModelsOnce();
         RefreshHeader(wp, doc, threadId);   // Brief AO: the header, from the thread's own record. The cost is on its line, so a reopened chat shows it at once.
+        foreach (var ask in EngineAsksOf(threadId)) try { wp.ShowEngineAsk(ask.ToJson()); } catch { }   // Brief GT: a question still waiting is drawn again with its chat
       }
       else panel.SetChat(json);
     }
@@ -253,6 +260,14 @@ namespace Dwight.UI
     /// </summary>
     private static void OnUserMessage(WebPanel wp, GH_Document doc, string threadId, string text)
     {
+      // Brief GT: the files held for this turn. Only an engine that reads this computer can use them, so on an API key they stay held and the words go back.
+      _heldFiles.TryGetValue(threadId ?? "", out var files);
+      if (files != null && files.Count > 0 && !Dwight.Codex.LocalEngine.On)
+      {
+        AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(Dwight.ClaudeCode.EngineFiles.NeedsEngineLine));
+        try { wp.SetComposerDraft(text); } catch { }
+        return;
+      }
       // Brief DX: the image held for this turn goes with it, kept first. A refusal here sends nothing, so the words go back in the box and the chip stays.
       StoredImage image = null;
       if (_heldImages.TryGetValue(threadId ?? "", out var held))
@@ -273,12 +288,14 @@ namespace Dwight.UI
         _heldImages.Remove(threadId ?? "");
         try { wp.SetChatHeld(null); } catch { }
       }
+      if (files != null) { _heldFiles.Remove(threadId ?? ""); try { wp.SetChatHeld(null); } catch { } }
       try { CanvasGlow.ClearIfOwner(ScopeFor(threadId, doc)); } catch { }   // Brief EE: a glow the chat's show_on_canvas drew ends with the person's next message
       _autoCount.Reset(threadId);   // Brief AL: a message of the user's own starts a new run; the close line counts from here
       _forcedTries.Reset(threadId);   // Brief BT: and buys one forced try
-      AppendUserText(wp, doc, threadId, text, image);
+      AppendUserText(wp, doc, threadId, text, image, files);
+      RefreshHeader(wp, doc, threadId);   // Brief GT: Run on may have changed in Settings since the last turn; the foot line names the engine this turn runs on
       // Brief DX unit 8: asked to look with nothing to look at. The turn still runs, because the model's tools read the canvas; the person learns what those reads are not.
-      if (ScreenAsk.Asks(text, image != null))
+      if (ScreenAsk.Asks(text, image != null || files != null))
         AppendReport(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(ScreenAsk.Line), ScreenAsk.Fact);
       // v1.1 step 1 (ADR-112 proposed): by default the typed turn holds the direct gh_ tools, as an MCP client does, and raises no card.
       // "guarded" in Settings keeps the 1.0 chat, read-only until a card is approved.
@@ -297,6 +314,8 @@ namespace Dwight.UI
     /// <summary>The model this thread's next turn runs on, as <see cref="RunTurn"/> resolves it, or null when none resolves (the front door then says why).</summary>
     private static ModelInfo ChatModel(GH_Document doc, string threadId)
     {
+      // Brief GT: on Claude Code and Codex the picture is theirs to read, so no catalogue row says it cannot go.
+      if (Dwight.Codex.LocalEngine.On) return null;
       try { return DwightSettings.Current.ResolveChatModel(CommandHistory.ThreadModelId(doc, threadId), CommandHistory.ThreadPosture(doc, threadId), out _, out _)?.Model; }
       catch { return null; }
     }
@@ -313,7 +332,14 @@ namespace Dwight.UI
     {
       if (string.IsNullOrEmpty(what)) return;
       if (what.StartsWith("want:", StringComparison.Ordinal)) { SendImageBytes(wp, doc, threadId, what.Substring(5)); return; }
-      if (what == "clear") { _heldImages.Remove(threadId ?? ""); _attachGen[threadId ?? ""] = AttachGen(threadId) + 1; try { wp.SetChatHeld(null); } catch { } return; }
+      if (what.StartsWith("unfile:", StringComparison.Ordinal))
+      {
+        if (int.TryParse(what.Substring(7), out var at) && _heldFiles.TryGetValue(threadId ?? "", out var l) && at >= 0 && at < l.Count) { l.RemoveAt(at); if (l.Count == 0) _heldFiles.Remove(threadId ?? ""); }
+        RedrawChip(wp, doc, threadId);
+        return;
+      }
+      if (what.StartsWith("file:", StringComparison.Ordinal)) { HoldDropped(wp, doc, threadId, what.Substring(5)); return; }
+      if (what == "clear") { _heldImages.Remove(threadId ?? ""); _attachGen[threadId ?? ""] = AttachGen(threadId) + 1; RedrawChip(wp, doc, threadId); return; }
       if (what == "big") { RefuseImage(wp, doc, threadId, ChatImage.TooBigLine); return; }
       if (what == "type") { RefuseImage(wp, doc, threadId, ChatImage.WrongTypeLine); return; }
 
@@ -324,7 +350,7 @@ namespace Dwight.UI
       Func<ImageIntake> read;
       if (what == "pick")
       {
-        var path = PickImageFile();
+        var path = Dwight.Codex.LocalEngine.On ? PickFiles(wp, doc, threadId) : PickImageFile();
         if (path == null) return;
         read = () => ReadImageFile(path);
       }
@@ -350,21 +376,131 @@ namespace Dwight.UI
       if (intake.Image == null) { RefuseImage(wp, doc, threadId, intake.RefusalLine ?? ChatImage.UnreadableLine); return; }
       var replaced = _heldImages.ContainsKey(threadId ?? "");
       _heldImages[threadId ?? ""] = intake.Image;
-      try { wp.SetChatHeld(ChipJson(intake.Image, replaced ? ChatImage.ReplacedNote : "", ChatModel(doc, threadId))); } catch (Exception ex) { TurnLog("image chip not drawn: " + ex.Message); }
+      try { wp.SetChatHeld(ChipJson(intake.Image, replaced ? ChatImage.ReplacedNote : "", ChatModel(doc, threadId), FilesOf(threadId))); } catch (Exception ex) { TurnLog("image chip not drawn: " + ex.Message); }
     }
 
-    /// <summary>The chip, drawn from the bytes that go: the text shown is the text sent.</summary>
-    private static string ChipJson(PreparedImage image, string note, ModelInfo model) => new System.Text.Json.Nodes.JsonObject
+    /// <summary>The chip, drawn from the bytes that go: the text shown is the text sent. Brief GT: and the files that go with them.</summary>
+    private static string ChipJson(PreparedImage image, string note, ModelInfo model, IReadOnlyList<string> files)
     {
-      ["src"] = ChatImage.DataUrl(image.MediaType, Convert.ToBase64String(image.Bytes)),
-      ["line"] = ChatImage.ChipLine(image.Width, image.Height, model != null && model.ImagePatchTokens),
-      ["note"] = note ?? "",
-    }.ToJsonString();
+      var o = new System.Text.Json.Nodes.JsonObject();
+      if (image != null)
+      {
+        o["src"] = ChatImage.DataUrl(image.MediaType, Convert.ToBase64String(image.Bytes));
+        o["line"] = ChatImage.ChipLine(image.Width, image.Height, model != null && model.ImagePatchTokens);
+        o["note"] = note ?? "";
+      }
+      if (files != null && files.Count > 0)
+      {
+        var list = new System.Text.Json.Nodes.JsonArray();
+        foreach (var f in files) list.Add(new System.Text.Json.Nodes.JsonObject { ["name"] = System.IO.Path.GetFileName(f), ["path"] = f });
+        o["files"] = list;
+      }
+      return o.ToJsonString();
+    }
+
+    // ---- Brief GT: files for Claude Code and Codex ----------------------------------------------------------------
+
+    /// <summary>The files waiting for each thread's next send, by path. In memory, as the held image is.</summary>
+    private static readonly Dictionary<string, List<string>> _heldFiles = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+    /// <summary>Every file the person attached since Rhino started. Attaching one is the person's yes to reading it, so no card asks again.</summary>
+    private static readonly HashSet<string> _attachedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<string> FilesOf(string threadId) => _heldFiles.TryGetValue(threadId ?? "", out var l) ? l : null;
+
+    private static string AttachmentsDir =>
+      System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dwight", "attachments");
+
+    private static void HoldFile(string threadId, string path)
+    {
+      if (!_heldFiles.TryGetValue(threadId ?? "", out var l)) _heldFiles[threadId ?? ""] = l = new List<string>();
+      if (!l.Contains(path, StringComparer.OrdinalIgnoreCase)) l.Add(path);
+      lock (_attachedFiles) _attachedFiles.Add(path);
+    }
+
+    /// <summary>The host's own picker for any files, several at once. A first PNG or JPEG goes as the turn's picture and is returned; the rest are held by path.</summary>
+    private static string PickFiles(WebPanel wp, GH_Document doc, string threadId)
+    {
+      List<string> picked;
+      try
+      {
+        using (var dlg = new Eto.Forms.OpenFileDialog { Title = "Attach files", MultiSelect = true })
+        {
+          if (dlg.ShowDialog(DwightDock.Host()) != Eto.Forms.DialogResult.Ok) return null;
+          picked = (dlg.Filenames ?? Enumerable.Empty<string>()).Where(f => !string.IsNullOrEmpty(f)).ToList();
+        }
+      }
+      catch (Exception ex) { TurnLog("file picker failed: " + ex.Message); return null; }
+      string image = null;
+      foreach (var f in picked)
+      {
+        var ext = (System.IO.Path.GetExtension(f) ?? "").ToLowerInvariant();
+        var picture = ext == ".png" || ext == ".jpg" || ext == ".jpeg";
+        if (picture && image == null && !_heldImages.ContainsKey(threadId ?? "")) image = f; else HoldFile(threadId, f);
+      }
+      RedrawChip(wp, doc, threadId);
+      return image;
+    }
+
+    /// <summary>A file dropped on the composer: its bytes are kept, because the page is not told where it came from.</summary>
+    private static void HoldDropped(WebPanel wp, GH_Document doc, string threadId, string posted)
+    {
+      if (!Dwight.Codex.LocalEngine.On) { RefuseImage(wp, doc, threadId, Dwight.ClaudeCode.EngineFiles.NeedsEngineLine); return; }
+      Task.Run(() =>
+      {
+        var path = Dwight.ClaudeCode.EngineFiles.Read(posted, out var name, out var bytes) ? Dwight.ClaudeCode.EngineFiles.Keep(AttachmentsDir, name, bytes) : null;
+        Ui(() =>
+        {
+          if (path == null) { RefuseImage(wp, doc, threadId, Dwight.ClaudeCode.EngineFiles.NotKeptLine); return; }
+          HoldFile(threadId, path);
+          RedrawChip(wp, doc, threadId);
+        });
+      });
+    }
+
+    // ---- Brief GT: what Claude Code or Codex asks the person ---------------------------------------------------------
+
+    /// <summary>The questions each thread waits on, on the UI thread, so a chat drawn again shows them again.</summary>
+    private static readonly Dictionary<string, List<Dwight.ClaudeCode.EngineAsk>> _engineAsks = new Dictionary<string, List<Dwight.ClaudeCode.EngineAsk>>(StringComparer.Ordinal);
+
+    private static List<Dwight.ClaudeCode.EngineAsk> EngineAsksOf(string threadId)
+    {
+      if (!_engineAsks.TryGetValue(threadId ?? "", out var l)) _engineAsks[threadId ?? ""] = l = new List<Dwight.ClaudeCode.EngineAsk>();
+      l.RemoveAll(a => a.Done);
+      return l;
+    }
+
+    /// <summary>The person's click on a question's card. The first answer counts; a card whose question is gone says nothing and goes.</summary>
+    private static void OnEngineAnswer(WebPanel wp, string threadId, string json)
+    {
+      var reply = Dwight.ClaudeCode.EngineAsk.ReadReply(json, out var id);
+      if (reply == null) return;
+      var asks = EngineAsksOf(threadId);
+      var ask = asks.FirstOrDefault(a => a.Id == id);
+      if (ask == null) { try { wp.EngineAskDone(id, ""); } catch { } return; }
+      if (ask.Kind == Dwight.ClaudeCode.EngineAskKind.Link && reply.Allows && !OpenWebLink(ask.Url)) reply.Choice = Dwight.ClaudeCode.EngineReply.Deny;
+      var answered = ask.Answer(reply);
+      asks.Remove(ask);
+      try { wp.EngineAskDone(id, answered ? ask.AnsweredLine(reply) : ""); } catch { }
+      try { wp.SetStatus(asks.Count > 0 ? "Waiting for your answer…" : "Working…"); } catch { }
+    }
+
+    /// <summary>A web address in the person's own browser, and nothing but a web address.</summary>
+    private static bool OpenWebLink(string url)
+    {
+      if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttps && u.Scheme != Uri.UriSchemeHttp)) return false;
+      try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(u.AbsoluteUri) { UseShellExecute = true }); return true; }
+      catch { return false; }
+    }
 
     /// <summary>The chip as this thread and its model have it now, or none: on opening a chat, since the shell keeps one chip per page, and when the model changes, since the number is the model's.</summary>
     private static void RedrawChip(WebPanel wp, GH_Document doc, string threadId)
     {
-      try { wp.SetChatHeld(_heldImages.TryGetValue(threadId ?? "", out var held) ? ChipJson(held, "", ChatModel(doc, threadId)) : null); }
+      try
+      {
+        _heldImages.TryGetValue(threadId ?? "", out var held);
+        var files = FilesOf(threadId);
+        wp.SetChatHeld(held != null || (files != null && files.Count > 0) ? ChipJson(held, "", ChatModel(doc, threadId), files) : null);
+      }
       catch (Exception ex) { TurnLog("image chip not drawn: " + ex.Message); }
     }
 
@@ -2541,11 +2677,17 @@ namespace Dwight.UI
       var resolved = settings.ResolveChatModel(threadModelId, threadPosture, out _, out _);
       var posture = PostureInForce(threadPosture, settings);
       settings.ResolveChatModel("", posture, out _, out var settingsPinId);
+      var onEngine = Dwight.Codex.LocalEngine.On;
+      var engineModel = onEngine ? Dwight.Codex.LocalEngine.ChatModel(CommandHistory.ThreadEngineModel(doc, threadId)) : null;
       return ChatHeader.Json(new ChatHeaderInput
       {
+        EngineModels = onEngine ? Dwight.Codex.LocalEngine.Models : null,
+        EngineModelId = engineModel,
+        EngineModelName = onEngine ? Dwight.Codex.LocalEngine.ModelName(engineModel) : null,
         Balanced = settings.BalancedChatModel(),
         PostureModels = ChatHeader.Postures.ToDictionary(p => p.Id, p => settings.ResolveChatModel("", p.Id, out _, out _)?.Model),
         SettingsPinned = !string.IsNullOrEmpty(settingsPinId),
+        Engine = Dwight.Codex.LocalEngine.On ? Dwight.Codex.LocalEngine.Name : null,
         Provider = settings.EffectiveProvider,
         ProviderModels = ModelCatalogue.ForProvider(settings.EffectiveProvider),
         ThreadModelId = threadModelId,
@@ -2710,6 +2852,17 @@ namespace Dwight.UI
       }
     }
 
+    /// <summary>Brief GU: this chat's model on Claude Code or Codex, one that app listed or its default. The next message starts that model with the chat so far.</summary>
+    private static void PickEngineModel(WebPanel wp, GH_Document doc, string threadId, string id)
+    {
+      if (!Dwight.Codex.LocalEngine.On || !Dwight.ClaudeCode.EngineModels.IsOffered(id, Dwight.Codex.LocalEngine.Models)) return;
+      var was = Dwight.Codex.LocalEngine.ChatModel(CommandHistory.ThreadEngineModel(doc, threadId));
+      if (string.Equals(was, id, StringComparison.Ordinal)) return;
+      CommandHistory.SetThreadEngineModel(doc, threadId, Dwight.ClaudeCode.EngineModels.Stored(Dwight.Codex.LocalEngine.Id, id));
+      AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(
+        ChatHeader.EngineModelLine(Dwight.Codex.LocalEngine.Name, id.Length == 0 ? null : Dwight.Codex.LocalEngine.ModelName(id))));
+    }
+
     /// <summary>The posture in force for a thread: its own override, else the Settings one.</summary>
     private static string PostureInForce(string threadPosture, DwightSettings settings) =>
       !string.IsNullOrEmpty(threadPosture) && Array.IndexOf(DwightConfig.Postures, threadPosture) >= 0 ? threadPosture : settings.Posture;
@@ -2797,6 +2950,13 @@ namespace Dwight.UI
         if (cmd.StartsWith("model:", StringComparison.Ordinal))
         {
           var id = cmd.Substring(6);
+          if (id.StartsWith(Dwight.ClaudeCode.EngineModels.Prefix, StringComparison.Ordinal))
+          {
+            PickEngineModel(wp, doc, threadId, id.Substring(Dwight.ClaudeCode.EngineModels.Prefix.Length));
+            RefreshHeader(wp, doc, threadId);
+            return;
+          }
+          if (Dwight.Codex.LocalEngine.On) return;   // a catalogue model does nothing on Claude Code or Codex
           var wasChoice = ModelChoiceOf(doc, threadId);
           if (id.StartsWith(ChatHeader.PosturePrefix, StringComparison.Ordinal))
           {
@@ -2903,7 +3063,9 @@ namespace Dwight.UI
     }
 
     /// <summary>
-    /// Brief GR: one Build chat turn on the person's own Claude Code. The facts a direct API turn states at its start lead the message;
+    /// Brief GR, GT: one Build chat turn on the person's own Claude Code or Codex, with everything it has: the web, files, a terminal, their
+    /// MCP servers, plugins and skills, in the Grasshopper file's folder. What its own rules ask about is a card in the chat, and the turn
+    /// waits for the answer with no time limit; Stop ends it. The facts a direct API turn states at its start lead the message;
     /// Claude Code runs the loop and calls Dwight's direct tools through <see cref="Dwight.Mcp.McpHost.ChatEndpoint"/>, where each change
     /// is checked, recorded and undoable as any MCP call is. The reply is rendered as the model's, like any turn's.
     /// </summary>
@@ -2928,19 +3090,24 @@ namespace Dwight.UI
         return;
       }
 
+      var folder = Dwight.ClaudeCode.EngineFolder.For(doc?.FilePath, codex ? Dwight.Codex.CodexMode.WorkDir : Dwight.ClaudeCode.ClaudeCodeMode.WorkDir);
+      var folderTrusted = !codex && Dwight.ClaudeCode.ClaudeCodeMode.FolderTrusted(folder);
+      if (!codex && !folderTrusted && Dwight.ClaudeCode.EngineFolder.HasOwnSettings(folder) && _saidUntrusted.Add(folder))
+        AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(
+          "This file's folder has its own Claude Code settings, and you have not trusted the folder in Claude Code, so they are left out here. To use them, start Claude Code in that folder once and accept its trust question."));
+
       var scope = ScopeFor(threadId, doc);
       var history = ModelTranscript(wp, doc, threadId, null);
       var situation = projectChat ? ProjectChatFact : Situation(doc, selection, scope);
       var canvasFact = projectChat ? null : CanvasChangeFact.For(LastCanvas(threadId), ReadCanvas(doc), history.Any(m => m.Role == LlmRole.Assistant));
       var memScope = MemoryScopeFor(doc, threadId, settleProject: true);
       var memMark = Dwight.Memory.MemoryStore.Mark();
-      var facts = string.Join("\n\n", new[] { situation, canvasFact, GhAgent.StaleReadsFact(doc, scope.Ids), BuildStyle.Fact(settings.BuildStyle) }
+      var facts = string.Join("\n\n", new[] { situation, canvasFact, GhAgent.StaleReadsFact(doc, scope.Ids), BuildStyle.Fact(settings.BuildStyle),
+                                            "Your working folder is " + folder + "." + (string.IsNullOrEmpty(doc?.FilePath) ? "" : " The open definition is saved as " + doc.FilePath + ".") }
                                          .Where(f => !string.IsNullOrWhiteSpace(f)));
       // The standing part, fixed for the conversation's life: the direct prompt and the memory preamble. The turn's facts ride each message.
-      var system = Dwight.Direct.AgentGuidelines.Compose(null, Dwight.Memory.MemoryHost.Preamble(memScope));
-      var model = Dwight.ClaudeCode.ClaudeCodeMode.ModelFor(
-        settings.ResolveChatModel(CommandHistory.ThreadModelId(doc, threadId), CommandHistory.ThreadPosture(doc, threadId), out _, out _)?.Model)?.Id
-        ?? Dwight.ClaudeCode.ClaudeCodeArgs.DefaultModel;
+      var system = Dwight.Llm.RhinoHost.Fit(Dwight.Direct.AgentGuidelines.ComposeForEngine(engineName, Dwight.Memory.MemoryHost.Preamble(memScope)));
+      var model = Dwight.Codex.LocalEngine.ChatModel(CommandHistory.ThreadEngineModel(doc, threadId));   // Brief GU: the app's own model, or its default
       var mcp = Dwight.ClaudeCode.ClaudeCodeArgs.ChatMcpConfig(url, token);
       var key = (doc?.DocumentID.ToString() ?? "project") + "|" + (threadId ?? "");
 
@@ -2954,7 +3121,7 @@ namespace Dwight.UI
         try { wp.SetChatBusy(false); } catch { }
         AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(message ?? title ?? ""));
       };
-      var gen = DwightSession.Activate(wp, DwightConfig.AgentBuildSessionTimeoutMs);
+      var gen = DwightSession.Activate(wp, 0);   // Brief GT: a turn may wait for the person, or run a long command, so only Stop ends it
       var cancel = DwightSession.CurrentToken;
 
       Task.Run(() =>
@@ -2962,22 +3129,48 @@ namespace Dwight.UI
         string answer = null;
         int toolCalls = 0;
         string failure = null;
-        Action<string> onTool = tool => Ui(() =>
+        var steps = new System.Collections.Concurrent.ConcurrentQueue<Dwight.ClaudeCode.EngineStep>();
+        var hooks = new Dwight.ClaudeCode.EngineHooks
         {
-          if (!DwightSession.IsCurrent(gen)) return;
-          try { wp.SetStatus((Dwight.Direct.DirectToolCatalog.Acts(tool) ? "Working on the canvas (" : "Reading the canvas (") + tool + ")…"); } catch { }
-        });
+          OnStep = step =>
+          {
+            steps.Enqueue(step);
+            Ui(() =>
+            {
+              if (!DwightSession.IsCurrent(gen)) return;
+              try
+              {
+                wp.SetStatus(step.Kind != Dwight.ClaudeCode.EngineStepKind.Dwight ? step.Status()
+                  : (Dwight.Direct.DirectToolCatalog.Acts(step.Tool) ? "Working on the canvas (" : "Reading the canvas (") + step.Tool + ")…");
+              }
+              catch { }
+            });
+          },
+          OnAsk = ask =>
+          {
+            bool attached;
+            lock (_attachedFiles) attached = ask.ReadsFile != null && _attachedFiles.Contains(ask.ReadsFile.Replace('/', '\\'));
+            if (attached) { ask.Answer(new Dwight.ClaudeCode.EngineReply { Choice = Dwight.ClaudeCode.EngineReply.Allow }); return; }
+            Ui(() =>
+            {
+              if (ask.Done || !DwightSession.IsCurrent(gen)) return;
+              EngineAsksOf(threadId).Add(ask);
+              try { wp.ShowEngineAsk(ask.ToJson()); wp.SetStatus("Waiting for your answer…"); } catch (Exception ex) { TurnLog("question not drawn: " + ex.Message); }
+            });
+          },
+          OnAskGone = id => Ui(() => { EngineAsksOf(threadId); try { wp.EngineAskDone(id, ""); } catch { } }),
+        };
         try
         {
           if (codex)
           {
-            var cx = Dwight.Codex.CodexChat.Ask(key, Dwight.Codex.CodexMode.Model(cancel), Dwight.Codex.CodexMode.WorkDir, system, url, token,
-                                                history, facts, onTool, cancel);
+            var cx = Dwight.Codex.CodexChat.Ask(key, Dwight.Codex.CodexMode.Model(model, cancel), folder, system, url, token,
+                                                history, facts, hooks, cancel);
             answer = cx.Answer; toolCalls = cx.ToolCalls;
           }
           else
           {
-            var turn = Dwight.ClaudeCode.ClaudeCodeChat.Ask(key, model, system, mcp, history, facts, onTool, cancel);
+            var turn = Dwight.ClaudeCode.ClaudeCodeChat.Ask(key, model, system, mcp, history, facts, hooks, cancel, folder, folderTrusted);
             answer = turn.Answer; toolCalls = turn.ToolCalls;
           }
         }
@@ -3000,7 +3193,7 @@ namespace Dwight.UI
             }
             TurnLog(engineName + " turn ended: " + (failure != null ? "failed" : toolCalls + " tool call(s)"));
             if (failure != null) AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(failure));
-            else if (!string.IsNullOrWhiteSpace(answer)) AppendModelMarkdown(wp, doc, threadId, answer);
+            else if (!string.IsNullOrWhiteSpace(answer)) AppendModelMarkdown(wp, doc, threadId, answer, Dwight.ClaudeCode.EngineStep.Summary(steps));
             else AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(engineName + " ended the turn without a reply."));
             ShowMemoryChips(wp, memMark);
             try { wp.SetStatus(""); } catch { }
@@ -3015,6 +3208,9 @@ namespace Dwight.UI
         });
       });
     }
+
+    /// <summary>Brief GT: the folders whose own settings were left out and said so.</summary>
+    private static readonly HashSet<string> _saidUntrusted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Brief DX: the lines already said about an image that did not go, so a long thread says each once and not on every turn.</summary>
     private static readonly HashSet<string> _saidImageOmission = new HashSet<string>(StringComparer.Ordinal);
@@ -3044,9 +3240,12 @@ namespace Dwight.UI
     /// <summary>The user's own words. Escaped: typing HTML into the composer must render as text. The raw
     /// string is kept as the message's SOURCE, so the next turn can hand the model what was actually said
     /// rather than its escaped rendering.</summary>
-    internal static void AppendUserText(WebPanel wp, GH_Document doc, string threadId, string text, StoredImage image = null)
+    internal static void AppendUserText(WebPanel wp, GH_Document doc, string threadId, string text, StoredImage image = null, IReadOnlyList<string> files = null)
     {
-      AppendBoth(wp, doc, threadId, "me", System.Net.WebUtility.HtmlEncode(text ?? ""), text ?? "", image: image);
+      var html = System.Net.WebUtility.HtmlEncode(text ?? "");
+      if (files != null)   // Brief GT: the bubble names each file; the message the engine reads says where it is
+        foreach (var f in files) html += "<div class=\"usedline\">" + System.Net.WebUtility.HtmlEncode("Attached: " + System.IO.Path.GetFileName(f)) + "</div>";
+      AppendBoth(wp, doc, threadId, "me", html, Dwight.ClaudeCode.EngineFiles.WithNote(text, files), image: image);
       // Brief BQ: a chat moves to the top when the user speaks in it; an approval's echo is another door and moves nothing. After the append,
       // because this refreshes the dock, and a chat's first message is its name.
       CommandHistory.ThreadSpoke(doc, threadId);
@@ -3121,7 +3320,10 @@ namespace Dwight.UI
     /// <summary>MODEL-AUTHORED prose. Untrusted by construction (the canvas feeds the prompt), so it goes
     /// through <see cref="ModelMarkdown"/> - the one place model text becomes HTML - and the Markdown it
     /// was rendered from is kept as the SOURCE.</summary>
-    internal static void AppendModelMarkdown(WebPanel wp, GH_Document doc, string threadId, string markdown)
+    internal static void AppendModelMarkdown(WebPanel wp, GH_Document doc, string threadId, string markdown) => AppendModelMarkdown(wp, doc, threadId, markdown, null);
+
+    /// <summary>Brief GT: with the plugin's own line under the reply. It is on the screen and in the record's HTML, never in the source the model reads back.</summary>
+    private static void AppendModelMarkdown(WebPanel wp, GH_Document doc, string threadId, string markdown, string foot)
     {
       // #291: the ids the model names become places you can go. Linkify runs on the RENDERED, escaped html
       // - never on model text - so nothing the model wrote can become markup (ADR-088 intact); the only
@@ -3138,6 +3340,7 @@ namespace Dwight.UI
       if (anchors.Count > 1)
         html += "<a class=\"anch anch-all\" href=\"#\" onclick=\"dwightSend('anchor:" +
                 string.Join(",", anchors) + "');return false;\">Show these on canvas</a>";
+      if (!string.IsNullOrEmpty(foot)) html += "<div class=\"usedline\">" + System.Net.WebUtility.HtmlEncode(foot) + "</div>";
 
       AppendBoth(wp, doc, threadId, "dw", html, markdown ?? "", anchors);
     }
@@ -3414,7 +3617,7 @@ namespace Dwight.UI
       return json == "[]" ? Greeting() : json;   // an evicted / empty thread still greets, honestly
     }
 
-    private static string GreetingHtml() => ChatChrome.Greeting;
+    private static string GreetingHtml() => Dwight.Codex.LocalEngine.On ? ChatChrome.EngineGreeting(Dwight.Codex.LocalEngine.Name) : ChatChrome.Greeting;
 
     private static string Greeting() =>
       "[{\"who\":\"dw\",\"html\":\"" + GreetingHtml() + "\"}]";

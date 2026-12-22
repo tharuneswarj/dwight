@@ -34,6 +34,13 @@ namespace Dwight.Agent
     /// <summary>The model a turn on this thread would resolve to right now.</summary>
     public ModelInfo Resolved { get; set; }
 
+    /// <summary>Brief GT: "Claude Code" or "Codex" when the chat runs on it, else null. Its permissions are its own there, so the approval mode and
+    /// Full control, which are the API key chat's, are not offered.</summary>
+    public string Engine { get; set; }
+    /// <summary>Brief GU: the models that app offers, the one this chat asks for ("" for its default), and that model's name when known.</summary>
+    public IReadOnlyList<Dwight.ClaudeCode.EngineModel> EngineModels { get; set; }
+    public string EngineModelId { get; set; }
+    public string EngineModelName { get; set; }
     public string ApprovalMode { get; set; }
     public bool FullControl { get; set; }
     public SpendTotal Spend { get; set; }
@@ -292,6 +299,27 @@ namespace Dwight.Agent
     /// <summary>Brief CN: "12 steps a turn", on the chat's own line, so the number the note states is one a person has already seen.</summary>
     public static string StepsChip(int steps) => ChatSteps.Clamp(steps) + " steps a turn";
 
+    /// <summary>Brief GT: on Claude Code and Codex there is no price of Dwight's and no step budget, so the line says what the chat runs on.</summary>
+    public static string EngineChip(string engine, string model = null) => (string.IsNullOrEmpty(model) ? "" : model + " ") + "on your own " + engine;
+
+    /// <summary>Brief GU: "Model: Opus 5.6", "Model: Claude Code's default, Opus 5.6 last time".</summary>
+    public static string EngineModelTip(ChatHeaderInput i) =>
+      !string.IsNullOrEmpty(i.EngineModelId) ? "Model: " + (i.EngineModelName ?? i.EngineModelId)
+        : "Model: " + Dwight.ClaudeCode.EngineModels.DefaultLabel(i.Engine) + (string.IsNullOrEmpty(i.EngineModelName) ? "" : ", " + i.EngineModelName);
+
+    /// <summary>Brief GU: the app's own models in its own order, its default first and the ones it calls older last.</summary>
+    public static IReadOnlyList<HeaderChoice> EngineModelChoices(string engine, IReadOnlyList<Dwight.ClaudeCode.EngineModel> models)
+    {
+      var list = new List<HeaderChoice> { new HeaderChoice { Id = Dwight.ClaudeCode.EngineModels.Prefix, Label = Dwight.ClaudeCode.EngineModels.DefaultLabel(engine), Group = "Models" } };
+      foreach (var m in (models ?? new Dwight.ClaudeCode.EngineModel[0]).OrderBy(x => x.Older ? 1 : 0))
+        list.Add(new HeaderChoice { Id = Dwight.ClaudeCode.EngineModels.Prefix + m.Id, Label = m.Name, Group = m.Older ? "Older models" : "Models", Title = m.Note });
+      return list;
+    }
+
+    /// <summary>What a change of an engine's model says in the chat.</summary>
+    public static string EngineModelLine(string engine, string name) =>
+      (string.IsNullOrEmpty(name) ? Dwight.ClaudeCode.EngineModels.DefaultLabel(engine) : name) + " for this chat.";
+
     /// <summary>"~23.5¢ · 3 turns", "not priced · 3 turns" for a model with no per-call price, "no turns yet" before the first. The same totals the footer uses.</summary>
     public static string CostChip(SpendTotal t)
     {
@@ -349,9 +377,11 @@ namespace Dwight.Agent
     public static string Json(ChatHeaderInput i, JsonObject project = null)
     {
       var choices = new JsonArray();
-      foreach (var c in ModelChoices(i.ProviderModels, i.Balanced, i.PostureModels, i.SettingsPinned))
+      var engine = !string.IsNullOrEmpty(i.Engine);
+      var current = engine ? Dwight.ClaudeCode.EngineModels.Prefix + i.EngineModelId : CurrentChoice(i.ThreadModelId, i.Posture);
+      foreach (var c in engine ? EngineModelChoices(i.Engine, i.EngineModels) : ModelChoices(i.ProviderModels, i.Balanced, i.PostureModels, i.SettingsPinned))
       {
-        var on = string.Equals(c.Id, CurrentChoice(i.ThreadModelId, i.Posture), StringComparison.Ordinal);
+        var on = string.Equals(c.Id, current, StringComparison.Ordinal);
         var choice = new JsonObject { ["id"] = c.Id, ["label"] = c.Label, ["group"] = c.Group, ["on"] = on };
         if (!string.IsNullOrEmpty(c.Title)) choice["title"] = c.Title;
         choices.Add(choice);
@@ -364,11 +394,12 @@ namespace Dwight.Agent
 
       return new JsonObject
       {
-        ["model"] = new JsonObject { ["text"] = ModelChip(i), ["title"] = ModelTip(i), ["choices"] = choices },
+        ["model"] = new JsonObject { ["text"] = engine ? i.EngineModelName ?? Dwight.ClaudeCode.EngineModels.DefaultLabel(i.Engine) : ModelChip(i), ["title"] = engine ? EngineModelTip(i) : ModelTip(i), ["choices"] = choices },
         ["approval"] = new JsonObject { ["text"] = ApprovalChip(mode), ["title"] = ApprovalTip(mode), ["mode"] = mode, ["choices"] = modes },
         ["full"] = new JsonObject { ["on"] = i.FullControl, ["text"] = FullControlChip(i.FullControl), ["tip"] = FullControlTip(i.FullControl), ["title"] = FullControl.SettingSentence },
-        ["cost"] = new JsonObject { ["text"] = CostChip(i.Spend) + " \u00B7 " + StepsChip(i.StepsPerTurn), ["title"] = i.Receipt ?? "" },
+        ["cost"] = new JsonObject { ["text"] = !engine ? CostChip(i.Spend) + " \u00B7 " + StepsChip(i.StepsPerTurn) : EngineChip(i.Engine, i.EngineModelName), ["title"] = i.Receipt ?? "" },
         ["project"] = project,
+        ["engine"] = i.Engine,
       }.ToJsonString();
     }
 

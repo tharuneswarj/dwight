@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.1 - 22 December 2026
+
+**Run on: Claude Code or Codex is the whole app**
+
+- The Build chat on **Claude Code** or **Codex** now has everything that app has: web search and web pages, your files, the shell, and your own MCP servers, plugins and skills, beside Dwight's tools. In 1.1.0 it had Dwight's tools only.
+- **The models are the app's own.** Settings and the Build chat list the models your Claude Code or Codex offers, Opus 5.6 included once your Claude Code has it. In 1.1.0 Claude Code used Dwight's built-in list. Each chat can choose its own, on Codex too. With no choice made, the app uses its default.
+- When the app needs your permission or has a question, it asks on a card in the chat: allow once, allow for this chat, or refuse. Your app's own permission settings decide what it asks about.
+- Attach any file, or several, with the paper-clip or by dropping them on the chat.
+- A line under each answer says what the app used, such as files read and web searches.
+- Stop now stops the app and keeps the conversation.
+- Settings shows only what applies: Approval, Steps per turn, Full control and Web search are for Run on: API key.
+
+**Fixed in the chat**
+
+- After the chat or an outside app saves a new definition with Save As, Grasshopper knows it by that file.
+- An image attached to the chat now reaches Claude Code and Codex. In 1.1.0 it was dropped without a word.
+- A long answer on Claude Code or Codex no longer ends at Dwight's time limit.
+- The [privacy page](privacy.md) said canvas positions are never sent. Since 1.1 the Build chat's direct tools do read them; the page now says so, and covers Claude Code and Codex.
+
 ## 1.1.0 - 22 December 2026
 
 Dwight now runs on Rhino 7, 8 and 9, can route through your own Claude Code or Codex, and opens Grasshopper and Rhino to the apps you already use.

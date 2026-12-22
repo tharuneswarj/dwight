@@ -29,6 +29,10 @@ namespace Dwight.Agent
       "Tell me what you'd like to build. I can read your definition, sketch a scaffold, and build the " +
       "regions you approve.";
 
+    /// <summary>Brief GT: the same on Run on: Claude Code or Codex, where the chat is the person's own app.</summary>
+    public static string EngineGreeting(string engine) =>
+      "Tell me what you'd like to do. This chat is your own " + engine + ", with Dwight's Grasshopper and Rhino tools added.";
+
     /// <summary>#303: every agent tool refuses <c>no_document</c> without one, so a chat here can hold a
     /// conversation but cannot do its job. Said at the surface BEFORE the user composes a message, and
     /// again in place of spending a call if they send one anyway.</summary>

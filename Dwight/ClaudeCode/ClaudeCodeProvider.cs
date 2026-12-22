@@ -23,11 +23,14 @@ namespace Dwight.ClaudeCode
 
     public ClaudeCodeProvider(string modelId, Func<IReadOnlyList<string>, ClaudeCodeSession> take = null)
     {
-      ModelId = string.IsNullOrEmpty(modelId) ? ClaudeCodeArgs.DefaultModel : modelId;
+      ModelId = modelId ?? "";
       _take = take ?? ClaudeCodePool.Take;
     }
 
+    /// <summary>The model picked in Settings, or empty for Claude Code's own default.</summary>
     public string ModelId { get; }
+    /// <summary>Told the model a run without a pick ran on, so the run line can name it.</summary>
+    public static Action<string> RanOnDefault;
 
     /// <summary>Claude Code holds the reply to the schema itself (<c>--json-schema</c>, measured present by Brief FW step 4).</summary>
     public ProviderCapability Capability => ProviderCapability.StrictSchema;
@@ -64,6 +67,7 @@ namespace Dwight.ClaudeCode
 
       var turn = _session.Ask(text, cancel);
       _consumed = (request.Messages?.Count ?? 0) + 1;
+      if (ModelId.Length == 0 && !string.IsNullOrEmpty(turn.Model)) RanOnDefault?.Invoke(turn.Model);
       if (turn.IsError) throw new LlmException(ClaudeStream.ErrorSentence(turn));
 
       var answer = turn.Answer ?? "";

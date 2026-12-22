@@ -515,7 +515,10 @@ namespace Dwight.Direct
             return Refuse("A file is already at " + path + ". Ask the person; only if they say yes, call again with overwrite: true.");
           var io = new GH_DocumentIO(d);
           if (!io.SaveQuiet(path)) return ToolResult.Fail(ToolErrors.PreconditionRefused, "Grasshopper could not save to " + path + ".");
-          return ToolResult.Success(new JsonObject { ["summary"] = "Saved " + Name(d) + " to " + path + "." });
+          var was = Name(d);
+          // SaveQuiet writes the file and leaves the definition unnamed; after Save As a person's definition is that file (gate of Brief GT, 22 December 2026).
+          if (action == "saveas") try { d.FilePath = path; } catch { }
+          return ToolResult.Success(new JsonObject { ["summary"] = "Saved " + was + " to " + path + "." });
         }
 
         default:

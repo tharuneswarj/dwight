@@ -128,7 +128,7 @@ Copy-Item (Join-Path $binDir '*.dll') $dist   # GhJSON + System.Text.Json etc. (
 # 5. the manifest, with the version stamped from the csproj, and the icon its `icon:` line names, beside it.
 $manifest = Get-Content (Join-Path $PSScriptRoot 'manifest.yml') -Raw
 $manifest = $manifest -replace '(?m)^version:.*$', "version: $version"
-$platformLine = @{ 7 = 'Windows, Rhino 7.38+.'; 8 = 'Windows, Rhino 8.24+.'; 9 = 'Windows, Rhino 9.' }[$Rhino]
+$platformLine = @{ 7 = 'Windows, Rhino 7.38+.'; 8 = 'Windows, Rhino 8.24+ and Rhino 9.'; 9 = 'Windows, Rhino 9.' }[$Rhino]
 if ($manifest -notmatch 'Windows, Rhino 8\.24\+\.') { throw "manifest.yml no longer holds 'Windows, Rhino 8.24+.'; update the platform line in build-yak.ps1" }
 $manifest = $manifest -replace 'Windows, Rhino 8\.24\+\.', $platformLine
 Set-Content -Path (Join-Path $dist 'manifest.yml') -Value $manifest -Encoding utf8

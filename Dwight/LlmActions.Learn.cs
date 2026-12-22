@@ -108,7 +108,8 @@ namespace Dwight
     private static string CostLine(ModelInfo model, StoredSpend spend)
     {
       if (spend == null || model == null) return "";
-      if (Dwight.Codex.CodexMode.On) return "On " + (Dwight.Codex.CodexMode.ModelName() ?? "Codex") + ", on your ChatGPT plan.";   // Rhino check of 17 Dec
+      if (Dwight.Codex.LocalEngine.On)   // Rhino check of 17 Dec; Brief GU: Claude Code's model is its own too
+        return "On " + (Dwight.Codex.LocalEngine.ModelName(Dwight.Codex.LocalEngine.Setting) ?? Dwight.Codex.LocalEngine.Name) + ", on your " + (Dwight.Codex.CodexMode.On ? "ChatGPT" : "Claude") + " plan.";
       if (model.IsLocal) return "Free, on " + model.DisplayName + ".";
       if (spend.Cents == null) return "On " + model.DisplayName + ".";
       var cents = spend.Cents.Value;

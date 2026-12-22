@@ -12,7 +12,7 @@ The picture opens [dwight.tha.run](https://dwight.tha.run/), where the film of t
 
 Questions and discussion: [the thread on the McNeel forum](https://discourse.mcneel.com/t/dwight-a-tool-based-ai-helper-inside-the-grasshopper-canvas/224407).
 
-> **Status: released, version 1.1.0.** Windows; Rhino 7, Rhino 8.24 or later, and Rhino 9. What is new is in the [changelog](docs/public/changelog.md). Known limits, including that converting to a script is experimental and that a build on a local model may time out, are in [`docs/public/known-limitations.md`](docs/public/known-limitations.md).
+> **Status: released, version 1.1.1.** Windows; Rhino 7, Rhino 8.24 or later, and Rhino 9. What is new is in the [changelog](docs/public/changelog.md). Known limits, including that converting to a script is experimental and that a build on a local model may time out, are in [`docs/public/known-limitations.md`](docs/public/known-limitations.md).
 
 ## The five tools
 

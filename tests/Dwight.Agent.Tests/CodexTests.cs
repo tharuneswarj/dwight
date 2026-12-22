@@ -35,9 +35,9 @@ namespace Dwight.Agent.Tests
     }
 
     [Fact]
-    public void A_thread_is_ephemeral_read_only_shell_free_and_switches_off_the_users_own_servers()
+    public void A_verbs_thread_is_ephemeral_read_only_shell_free_and_switches_off_the_users_own_servers()
     {
-      var p = CodexProtocol.ThreadStartParams("gpt-x", @"C:\w", "be Dwight", null, null, new[] { "dwight", "figma" });
+      var p = CodexProtocol.ThreadStartParams("gpt-x", @"C:\w", "be Dwight", new[] { "dwight", "figma" });
       Assert.Equal("never", (string)p["approvalPolicy"]);
       Assert.Equal("read-only", (string)p["sandbox"]);
       Assert.True((bool)p["ephemeral"]);
@@ -51,15 +51,113 @@ namespace Dwight.Agent.Tests
     }
 
     [Fact]
-    public void A_build_thread_adds_the_chat_endpoint_with_its_bearer_header_and_no_prompt()
+    public void A_build_thread_is_the_persons_whole_codex_with_dwights_endpoint_added()
     {
-      var p = CodexProtocol.ThreadStartParams(null, null, null, "http://127.0.0.1:5000/mcp", "tok", new string[0]);
+      var p = CodexProtocol.ChatThreadStartParams(null, @"C:\jobs", null, "http://127.0.0.1:5000/mcp", "tok", new[] { "dwight", "figma" });
       Assert.Null(p["model"]);
-      var s = p["config"]["mcp_servers." + CodexProtocol.ChatServer];
+      // Brief GT: what Codex may do is the person's own config, so nothing here names it.
+      Assert.Null(p["approvalPolicy"]);
+      Assert.Null(p["sandbox"]);
+      var c = p["config"].AsObject();
+      Assert.Null(c["features.shell_tool"]);
+      Assert.Null(c["mcp_servers.figma.enabled"]);
+      Assert.False((bool)c["mcp_servers.dwight.enabled"]);   // the same tools a second time, from outside
+      Assert.Equal(@"C:\jobs", (string)p["cwd"]);
+      var s = c["mcp_servers." + CodexProtocol.ChatServer];
       Assert.Equal("http://127.0.0.1:5000/mcp", (string)s["url"]);
       Assert.Equal("Bearer tok", (string)s["http_headers"]["Authorization"]);
       Assert.Equal("approve", (string)s["default_tools_approval_mode"]);
       Assert.NotEqual("dwight", CodexProtocol.ChatServer);   // the user's own Connect Codex entry may hold that name
+      // An entry that is not there is not mentioned: naming it would make a broken one.
+      Assert.Null(CodexProtocol.ChatThreadStartParams(null, null, null, "u", null, new string[0])["config"]["mcp_servers.dwight.enabled"]);
+    }
+
+    private static EngineAsk Ask(string method, string json, List<JsonNode> replies, Dictionary<string, string> files = null) =>
+      CodexProtocol.AskFor("cx-1", method, J(json), files, replies.Add);
+
+    [Fact]
+    public void On_a_chat_turn_codexs_requests_are_the_persons_to_answer()
+    {
+      var r = new List<JsonNode>();
+      var cmd = Ask("item/commandExecution/requestApproval", "{\"threadId\":\"t\",\"command\":\"dir\",\"reason\":\"to look\"}", r);
+      Assert.Equal("Codex wants to run a command", cmd.Title);
+      Assert.Equal("dir", cmd.Detail);
+      Assert.Equal("to look", cmd.Reason);
+      cmd.Answer(new EngineReply { Choice = EngineReply.Chat });
+      Assert.Equal("acceptForSession", (string)r[0]["decision"]);
+
+      var file = Ask("item/fileChange/requestApproval", "{\"threadId\":\"t\",\"itemId\":\"i1\"}", r, new Dictionary<string, string> { ["i1"] = "add a.txt\n+x" });
+      Assert.Equal("add a.txt\n+x", file.Detail);
+      file.Answer(new EngineReply());
+      Assert.Equal("decline", (string)r[1]["decision"]);
+
+      var perm = Ask("item/permissions/requestApproval", "{\"threadId\":\"t\",\"permissions\":{\"network\":{\"enabled\":true}}}", r);
+      perm.Answer(new EngineReply { Choice = EngineReply.Allow });
+      Assert.True((bool)r[2]["permissions"]["network"]["enabled"]);
+      Assert.Equal("turn", (string)r[2]["scope"]);
+
+      var q = Ask("item/tool/requestUserInput", "{\"threadId\":\"t\",\"questions\":[{\"id\":\"g\",\"header\":\"Grid\",\"question\":\"Which?\",\"options\":[{\"label\":\"Hex\",\"description\":\"\"}]}]}", r);
+      var a = new EngineReply { Choice = EngineReply.Allow };
+      a.Answers["g"] = new List<string> { "Hex" };
+      q.Answer(a);
+      Assert.Equal("Hex", (string)r[3]["answers"]["g"]["answers"][0]);
+
+      var mcp = Ask("mcpServer/elicitation/request", "{\"threadId\":\"t\",\"serverName\":\"figma\",\"message\":\"Allow figma to run get_node?\",\"mode\":\"form\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}},\"_meta\":{\"persist\":[\"session\",\"always\"]}}", r);
+      Assert.Equal(EngineAskKind.Permission, mcp.Kind);
+      mcp.Answer(new EngineReply { Choice = EngineReply.Chat });
+      Assert.Equal("accept", (string)r[4]["action"]);
+      Assert.Equal("session", (string)r[4]["_meta"]["persist"]);
+
+      var link = Ask("mcpServer/elicitation/request", "{\"threadId\":\"t\",\"serverName\":\"figma\",\"message\":\"Sign in\",\"mode\":\"url\",\"url\":\"https://example.com/a\"}", r);
+      Assert.Equal(EngineAskKind.Link, link.Kind);
+      Assert.Equal("https://example.com/a", link.Url);
+
+      Assert.Null(Ask("mcpServer/elicitation/request", "{\"threadId\":\"t\",\"serverName\":\"" + CodexProtocol.ChatServer + "\"}", r));
+      Assert.Null(Ask("account/chatgptAuthTokens/refresh", "{}", r));
+    }
+
+    [Fact]
+    public void A_form_from_the_persons_own_server_comes_back_in_its_fields_own_types()
+    {
+      var r = new List<JsonNode>();
+      var f = Ask("mcpServer/elicitation/request", "{\"serverName\":\"s\",\"message\":\"m\",\"mode\":\"form\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{\"n\":{\"type\":\"integer\"},\"ok\":{\"type\":\"boolean\"},\"k\":{\"type\":\"string\",\"enum\":[\"a\",\"b\"]}}}}", r);
+      Assert.Equal(3, f.Questions.Count);
+      var a = new EngineReply { Choice = EngineReply.Allow };
+      a.Answers["n"] = new List<string> { "4" }; a.Answers["ok"] = new List<string> { "Yes" }; a.Answers["k"] = new List<string> { "b" };
+      f.Answer(a);
+      Assert.Equal(4, (long)r[0]["content"]["n"]);
+      Assert.True((bool)r[0]["content"]["ok"]);
+      Assert.Equal("b", (string)r[0]["content"]["k"]);
+    }
+
+    [Fact]
+    public void A_chat_turn_waits_for_the_person_and_carries_its_image()
+    {
+      var fake = new FakeCodex();
+      fake.Turn = m => Turn(m, "done").Take(2);   // up to the command it asks about
+      using (var host = new CodexHost(fake))
+      {
+        host.Initialize("1.1");
+        var th = host.StartChatThread(null, null, null, "u", "t");
+        EngineAsk ask = null;
+        var steps = new List<string>();
+        var hooks = new EngineHooks { OnAsk = a => ask = a, OnStep = s => steps.Add(s.Tool) };
+        var message = new EngineMessage { Text = "look" };
+        message.Images.Add(LlmBlock.Image("image/png", "QUJD"));
+        var work = System.Threading.Tasks.Task.Run(() => host.Ask(th, message, hooks, CancellationToken.None));
+        Assert.True(SpinWait.SpinUntil(() => ask != null, 3000));
+        Assert.DoesNotContain(fake.Sent, m => m["id"]?.ToJsonString() == "99" && m["result"] != null);
+        ask.Answer(new EngineReply { Choice = EngineReply.Allow });
+        Assert.Equal("accept", (string)fake.Sent.First(m => m["id"]?.ToJsonString() == "99" && m["result"] != null)["result"]["decision"]);
+        fake.Say("{\"method\":\"item/started\",\"params\":{\"threadId\":\"" + th + "\",\"item\":{\"type\":\"webSearch\",\"id\":\"w\",\"query\":\"q\"}}}");
+        fake.Say("{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"" + th + "\",\"turn\":{\"id\":\"tu1\",\"status\":\"completed\",\"items\":[]}}}");
+        Assert.True(work.Wait(3000));
+        Assert.Equal(new[] { "web search" }, steps);
+        var input = fake.Sent.First(m => (string)m["method"] == "turn/start")["params"]["input"];
+        Assert.Equal("image", (string)input[0]["type"]);
+        Assert.Equal("data:image/png;base64,QUJD", (string)input[0]["url"]);
+        Assert.Equal("look", (string)input[1]["text"]);
+      }
     }
 
     [Fact]
@@ -110,7 +208,7 @@ namespace Dwight.Agent.Tests
     public void The_answer_is_the_last_agent_message_and_each_tool_call_is_named()
     {
       var named = new List<string>();
-      var t = new CodexTurn { ThreadId = "t", OnTool = named.Add };
+      var t = new CodexTurn { ThreadId = "t", Hooks = new EngineHooks { OnStep = x => named.Add(x.Tool) } };
       t.Feed("item/agentMessage/delta", J("{\"threadId\":\"t\",\"delta\":\"Let me look.\"}"));
       t.Feed("item/completed", J("{\"threadId\":\"t\",\"item\":{\"type\":\"agentMessage\",\"id\":\"1\",\"text\":\"Let me look.\"}}"));
       t.Feed("item/started", J("{\"threadId\":\"t\",\"item\":{\"type\":\"mcpToolCall\",\"id\":\"2\",\"server\":\"dwight_chat\",\"tool\":\"gh_read_document\"}}"));
@@ -139,6 +237,7 @@ namespace Dwight.Agent.Tests
       private readonly BlockingCollection<string> _out = new BlockingCollection<string>();
       public readonly ConcurrentQueue<JsonNode> Sent = new ConcurrentQueue<JsonNode>();
       public Func<JsonNode, IEnumerable<string>> Turn;
+      public void Say(string line) => _out.Add(line);
       private int _threads;
       public void WriteLine(string line)
       {
@@ -187,9 +286,9 @@ namespace Dwight.Agent.Tests
       using (var host = new CodexHost(fake))
       {
         host.Initialize("1.1");
-        var th = host.StartThread("gpt-b", null, "sys", null, null);
+        var th = host.StartThread("gpt-b", null, "sys");
         var tools = new List<string>();
-        var turn = host.Ask(th, "hi", tools.Add, CancellationToken.None);
+        var turn = host.Ask(th, new EngineMessage { Text = "hi" }, new EngineHooks { OnStep = x => tools.Add(x.Tool) }, CancellationToken.None);
         Assert.Equal("done", turn.Answer);
         Assert.Equal(new[] { "gh_solve" }, tools);
         var sent = fake.Sent.ToList();
@@ -236,8 +335,8 @@ namespace Dwight.Agent.Tests
       fake.Turn = m => new string[0];
       var host = new CodexHost(fake);
       host.Initialize("1.1");
-      var th = host.StartThread(null, null, null, null, null);
-      var worker = new System.Threading.Tasks.Task<CodexTurn>(() => host.Ask(th, "hi", null, CancellationToken.None));
+      var th = host.StartThread(null, null, null);
+      var worker = new System.Threading.Tasks.Task<CodexTurn>(() => host.Ask(th, "hi", CancellationToken.None));
       worker.Start();
       Thread.Sleep(200);
       fake.Kill();

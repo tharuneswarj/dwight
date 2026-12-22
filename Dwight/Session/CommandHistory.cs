@@ -390,6 +390,18 @@ namespace Dwight.Session
     /// <summary>This conversation's pinned model id, or empty when the posture chooses. Reads the thread record and nothing else.</summary>
     public static string ThreadModelId(GH_Document doc, string threadId) => FindThread(doc, threadId)?.ModelId ?? "";
 
+    /// <summary>Brief GU: this conversation's own Claude Code or Codex model, as stored, or null.</summary>
+    public static string ThreadEngineModel(GH_Document doc, string threadId) => FindThread(doc, threadId)?.EngineModel;
+
+    public static void SetThreadEngineModel(GH_Document doc, string threadId, string stored)
+    {
+      if (string.IsNullOrEmpty(threadId)) return;
+      var t = EnsureThread(doc, threadId);
+      if (t == null) return;
+      t.EngineModel = string.IsNullOrWhiteSpace(stored) ? null : stored.Trim();
+      SaveThreads(doc);
+    }
+
     /// <summary>This conversation's own posture, or null to use the Settings one.</summary>
     public static string ThreadPosture(GH_Document doc, string threadId) => FindThread(doc, threadId)?.Posture;
 

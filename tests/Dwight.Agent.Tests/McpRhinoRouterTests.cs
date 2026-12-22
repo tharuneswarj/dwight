@@ -106,7 +106,7 @@ namespace Dwight.Agent.Tests
     public void The_desktop_entry_for_every_rhino_has_no_arguments()
     {
       Assert.Empty(DesktopConnect.Args(0));
-      var man = JsonNode.Parse(DesktopConnect.Manifest("dwight", 0, "1.1.0"));
+      var man = JsonNode.Parse(DesktopConnect.Manifest("dwight", 0, "1.1.1"));
       Assert.Equal("Dwight", (string)man["display_name"]);
       Assert.Empty(man["server"]["mcp_config"]["args"].AsArray());
     }

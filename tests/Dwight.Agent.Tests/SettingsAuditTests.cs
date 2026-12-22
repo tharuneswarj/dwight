@@ -279,7 +279,7 @@ namespace Dwight.Agent.Tests
     public void The_user_reads_profile_never_posture()
     {
       var panel = Read("Dwight", "Resources", "panel-shell.html");
-      Assert.Contains("c.group==='posture'?'Profile':'Models that run the chat'", panel);
+      Assert.Contains("c.group==='posture'?'Profile':c.group==='model'?'Models that run the chat'", panel);
       Assert.DoesNotContain("'Posture'", panel);
       Assert.Contains("\"Off (use the profile)\"", Read("Dwight", "UI", "DwightSettingsPanel.cs"));
       var header = Read("Dwight", "Agent", "ChatHeader.cs");

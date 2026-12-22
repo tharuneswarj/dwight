@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Dwight.ClaudeCode;
 
 namespace Dwight.Codex
 {
@@ -24,28 +25,15 @@ namespace Dwight.Codex
     };
 
     /// <summary>
-    /// A new thread. Every thread is ephemeral (not kept in the user's Codex history), read-only, never asks for approval, and has no shell
-    /// tool; the user's own MCP servers are switched off in it, the way <c>--strict-mcp-config</c> does for Claude Code. A Build thread
-    /// adds Dwight's chat endpoint, whose tools run without a prompt (Dwight's own tools, on the user's own canvas).
+    /// A verb's thread. It is ephemeral (not kept in the user's Codex history), read-only, never asks for approval, and has no shell
+    /// tool; the user's own MCP servers are switched off in it, the way <c>--strict-mcp-config</c> does for Claude Code. The Build
+    /// chat's thread is <see cref="ChatThreadStartParams"/>.
     /// </summary>
-    public static JsonObject ThreadStartParams(string model, string cwd, string developerInstructions, string mcpUrl, string mcpToken,
-                                               IEnumerable<string> userServers)
+    public static JsonObject ThreadStartParams(string model, string cwd, string developerInstructions, IEnumerable<string> userServers)
     {
       var config = new JsonObject { ["features.shell_tool"] = false };
       foreach (var name in (userServers ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrEmpty(n) && n != ChatServer).Distinct())
         config["mcp_servers." + name + ".enabled"] = false;
-      if (!string.IsNullOrEmpty(mcpUrl))
-      {
-        var server = new JsonObject
-        {
-          ["url"] = mcpUrl,
-          ["default_tools_approval_mode"] = "approve",
-          ["startup_timeout_sec"] = 20,
-          ["tool_timeout_sec"] = 300,
-        };
-        if (!string.IsNullOrEmpty(mcpToken)) server["http_headers"] = new JsonObject { ["Authorization"] = "Bearer " + mcpToken };
-        config["mcp_servers." + ChatServer] = server;
-      }
       var p = new JsonObject
       {
         ["approvalPolicy"] = "never",
@@ -59,6 +47,46 @@ namespace Dwight.Codex
       return p;
     }
 
+    /// <summary>The name Connect Codex gives Dwight in the person's own config.</summary>
+    public const string OwnEntry = "dwight";
+
+    /// <summary>
+    /// Brief GT (Tharun's ruling of 18 December 2026: Run on: Codex is the whole of Codex): the Build chat's thread. The sandbox, the approval
+    /// policy, the shell, the web and the person's own MCP servers are what their own Codex config says, because nothing here names them;
+    /// what that config asks about comes to Dwight as a request and is shown in the chat. Dwight adds its private chat endpoint, whose
+    /// tools run without a prompt, and leaves out the person's own Dwight entry, which would serve the same tools a second time from
+    /// outside. Still ephemeral: Dwight keeps the chat.
+    /// </summary>
+    public static JsonObject ChatThreadStartParams(string model, string cwd, string developerInstructions, string mcpUrl, string mcpToken,
+                                                   IEnumerable<string> userServers)
+    {
+      var config = new JsonObject();
+      if ((userServers ?? Enumerable.Empty<string>()).Contains(OwnEntry)) config["mcp_servers." + OwnEntry + ".enabled"] = false;
+      var server = new JsonObject
+      {
+        ["url"] = mcpUrl,
+        ["default_tools_approval_mode"] = "approve",
+        ["startup_timeout_sec"] = 20,
+        ["tool_timeout_sec"] = 300,
+      };
+      if (!string.IsNullOrEmpty(mcpToken)) server["http_headers"] = new JsonObject { ["Authorization"] = "Bearer " + mcpToken };
+      config["mcp_servers." + ChatServer] = server;
+      var p = new JsonObject { ["ephemeral"] = true, ["config"] = config };
+      if (!string.IsNullOrEmpty(model)) p["model"] = model;
+      if (!string.IsNullOrEmpty(cwd)) p["cwd"] = cwd;
+      if (!string.IsNullOrEmpty(developerInstructions)) p["developerInstructions"] = developerInstructions;
+      return p;
+    }
+
+    /// <summary>Brief GT: a turn with its images ahead of its words.</summary>
+    public static JsonObject TurnStartParams(string threadId, EngineMessage m)
+    {
+      var input = new JsonArray();
+      foreach (var i in m.Images) input.Add(new JsonObject { ["type"] = "image", ["url"] = "data:" + i.MediaType + ";base64," + i.Base64 });
+      input.Add(new JsonObject { ["type"] = "text", ["text"] = m.Text ?? "" });
+      return new JsonObject { ["threadId"] = threadId, ["input"] = input };
+    }
+
     public static JsonObject TurnStartParams(string threadId, string text) => new JsonObject
     {
       ["threadId"] = threadId,
@@ -68,8 +96,8 @@ namespace Dwight.Codex
     public static JsonObject TurnInterruptParams(string threadId, string turnId) => new JsonObject { ["threadId"] = threadId, ["turnId"] = turnId };
 
     /// <summary>
-    /// The answer to a request Codex sends Dwight. Commands, file changes and extra permissions are declined (Dwight's threads have no
-    /// shell and no files to write); an MCP elicitation from Dwight's own endpoint is accepted and any other declined; a question to the
+    /// The answer to a request Codex sends when there is nobody to ask: a verb's thread. Commands, file changes and extra permissions are
+    /// declined (a verb's thread has no shell and no files to write); an MCP elicitation from Dwight's own endpoint is accepted and any other declined; a question to the
     /// user gets no answers. Null for a method Dwight does not know, which goes back as a JSON-RPC error.
     /// </summary>
     public static JsonNode Answer(string method, JsonElement p)
@@ -93,6 +121,122 @@ namespace Dwight.Codex
         default:
           return null;
       }
+    }
+
+    /// <summary>
+    /// Brief GT: the same request as a question for the person, on a chat's turn, or null when it is not one to ask (Dwight's own endpoint, or
+    /// a method Dwight does not know), which <see cref="Answer"/> settles. <paramref name="files"/> has the running turn's file changes by
+    /// item, because an approval for one names the item only.
+    /// </summary>
+    public static EngineAsk AskFor(string id, string method, JsonElement p, IReadOnlyDictionary<string, string> files, Action<JsonNode> reply)
+    {
+      if (p.ValueKind != JsonValueKind.Object) return null;
+      EngineAsk Permission(string title, string detail, string chat, Func<EngineReply, JsonNode> answer) =>
+        new EngineAsk(id, EngineAskKind.Permission, r => reply(answer(r))) { Title = "Codex wants to " + title, Detail = detail, Reason = Str(p, "reason"), ChatLabel = chat };
+      JsonNode Decision(EngineReply r) => new JsonObject { ["decision"] = r.Choice == EngineReply.Chat ? "acceptForSession" : r.Allows ? "accept" : "decline" };
+      JsonNode Legacy(EngineReply r) => new JsonObject { ["decision"] = r.Choice == EngineReply.Chat ? "approved_for_session" : r.Allows ? "approved" : "denied" };
+      const string chatLabel = "Allow for this chat";
+      switch (method)
+      {
+        case "item/commandExecution/requestApproval":
+        {
+          if (p.TryGetProperty("networkApprovalContext", out var net) && net.ValueKind == JsonValueKind.Object)
+            return Permission("reach a website", Str(net, "host"), chatLabel, Decision);
+          return Permission("run a command", Str(p, "command") ?? "a command it did not name", chatLabel, Decision);
+        }
+        case "execCommandApproval":
+          return Permission("run a command", p.TryGetProperty("command", out var c) && c.ValueKind == JsonValueKind.Array
+            ? string.Join(" ", c.EnumerateArray().Select(x => x.ToString())) : "a command it did not name", chatLabel, Legacy);
+        case "item/fileChange/requestApproval":
+        {
+          string what = null;
+          files?.TryGetValue(Str(p, "itemId") ?? "", out what);
+          var root = Str(p, "grantRoot");
+          return Permission("change files", what ?? (root == null ? "files it did not name" : "files under " + root), chatLabel, Decision);
+        }
+        case "applyPatchApproval":
+          return Permission("change files", p.TryGetProperty("fileChanges", out var fc) && fc.ValueKind == JsonValueKind.Object
+            ? string.Join("\n", fc.EnumerateObject().Select(f => f.Name)) : "files it did not name", chatLabel, Legacy);
+        case "item/permissions/requestApproval":
+        {
+          var asked = p.TryGetProperty("permissions", out var ps) ? ps.GetRawText() : "{}";
+          return Permission("work outside its limits", asked, chatLabel, r => r.Allows
+            ? new JsonObject { ["permissions"] = JsonNode.Parse(asked), ["scope"] = r.Choice == EngineReply.Chat ? "session" : "turn" }
+            : new JsonObject { ["permissions"] = new JsonObject() });
+        }
+        case "item/tool/requestUserInput":
+        {
+          var ask = new EngineAsk(id, EngineAskKind.Question, r =>
+          {
+            var answers = new JsonObject();
+            if (r.Allows) foreach (var kv in r.Answers) { var a = new JsonArray(); foreach (var v in kv.Value) a.Add(v); answers[kv.Key] = new JsonObject { ["answers"] = a }; }
+            reply(new JsonObject { ["answers"] = answers });
+          }) { Title = "Codex asks" };
+          if (p.TryGetProperty("questions", out var qs) && qs.ValueKind == JsonValueKind.Array)
+            foreach (var q in qs.EnumerateArray())
+            {
+              var eq = new EngineQuestion { Id = Str(q, "id"), Header = Str(q, "header"), Text = Str(q, "question"), Secret = True(q, "isSecret") };
+              if (q.TryGetProperty("options", out var os) && os.ValueKind == JsonValueKind.Array)
+                foreach (var o in os.EnumerateArray()) eq.Options.Add(new EngineOption { Label = Str(o, "label"), Description = Str(o, "description") });
+              eq.Free = eq.Options.Count == 0 || True(q, "isOther");
+              ask.Questions.Add(eq);
+            }
+          return ask;
+        }
+        case "mcpServer/elicitation/request":
+        {
+          var server = Str(p, "serverName");
+          if (server == ChatServer) return null;
+          var schema = p.TryGetProperty("requestedSchema", out var sc) && sc.ValueKind == JsonValueKind.Object ? JsonNode.Parse(sc.GetRawText()) as JsonObject : null;
+          var session = p.TryGetProperty("_meta", out var meta) && meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty("persist", out var per) && per.ToString().Contains("session");
+          var ask = ClaudeStream.Elicitation(id, "Codex", server, Str(p, "message"), Str(p, "url"), schema, (r, content) =>
+          {
+            var a = new JsonObject { ["action"] = r.Allows ? "accept" : "decline" };
+            if (r.Allows) a["content"] = content;
+            if (r.Choice == EngineReply.Chat) a["_meta"] = new JsonObject { ["persist"] = "session" };
+            reply(a);
+          });
+          if (session && ask.Kind == EngineAskKind.Permission) ask.ChatLabel = chatLabel;
+          return ask;
+        }
+        default:
+          return null;
+      }
+    }
+
+    private static bool True(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    /// <summary>Brief GT: an item sorted for the status line and the turn's summary, or null when it is not something Codex does.</summary>
+    internal static EngineStep StepOf(JsonElement item)
+    {
+      EngineStep S(EngineStepKind k, string tool, string detail) => new EngineStep { Kind = k, Tool = tool, Detail = detail };
+      switch (Str(item, "type"))
+      {
+        case "mcpToolCall":
+          var server = Str(item, "server");
+          return server == null || server == ChatServer ? S(EngineStepKind.Dwight, Str(item, "tool") ?? "", null) : S(EngineStepKind.Mcp, server, Str(item, "tool"));
+        case "commandExecution": return S(EngineStepKind.Command, "command", Str(item, "command"));
+        case "fileChange": return S(EngineStepKind.Edit, "file change", FirstPath(item));
+        case "webSearch": return S(EngineStepKind.Web, "web search", Str(item, "query"));
+        case "imageView": return S(EngineStepKind.Read, "image", Str(item, "path"));
+        case "collabAgentToolCall": return S(EngineStepKind.Agent, "subagent", null);
+        case "imageGeneration": return S(EngineStepKind.Other, "image generation", null);
+        case "dynamicToolCall": return S(EngineStepKind.Other, Str(item, "tool"), null);
+        default: return null;
+      }
+    }
+
+    private static string FirstPath(JsonElement item) =>
+      item.TryGetProperty("changes", out var ch) && ch.ValueKind == JsonValueKind.Array && ch.GetArrayLength() > 0 ? Str(ch[0], "path") : null;
+
+    /// <summary>A file change whole: each path, what happens to it, and the change itself.</summary>
+    internal static string ChangeText(JsonElement item)
+    {
+      if (!item.TryGetProperty("changes", out var ch) || ch.ValueKind != JsonValueKind.Array) return null;
+      var parts = new List<string>();
+      foreach (var c in ch.EnumerateArray())
+        parts.Add((c.TryGetProperty("kind", out var k) ? Str(k, "type") : null ?? "change") + " " + Str(c, "path") + "\n" + Str(c, "diff"));
+      return parts.Count == 0 ? null : string.Join("\n\n", parts);
     }
 
     /// <summary>The model a thread asks for: the one chosen in Settings, else the catalogue's default from <c>model/list</c>, else none
@@ -205,7 +349,11 @@ namespace Dwight.Codex
     public string Error;
     public bool Done;
     public int ToolCalls;
-    public Action<string> OnTool;
+    public EngineHooks Hooks;       // Brief GT: what the turn reports and asks while it runs; null on a verb's thread
+    /// <summary>Brief GT: the turn's file changes by item id, for the approval that names only the item.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Files = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+    /// <summary>The questions this turn waits on, by Codex's request id.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<string, EngineAsk> Asks = new System.Collections.Concurrent.ConcurrentDictionary<string, EngineAsk>(StringComparer.Ordinal);
     public readonly System.Threading.ManualResetEventSlim Finished = new System.Threading.ManualResetEventSlim(false);
 
     public string Answer => !string.IsNullOrEmpty(Final) ? Final : Deltas.ToString();
@@ -223,11 +371,15 @@ namespace Dwight.Codex
           Deltas.Append(CodexProtocol.Str(p, "delta"));
           break;
         case "item/started":
-          if (p.TryGetProperty("item", out var si) && CodexProtocol.Str(si, "type") == "mcpToolCall")
-          {
-            ToolCalls++;
-            try { OnTool?.Invoke(CodexProtocol.Str(si, "tool") ?? ""); } catch { }
-          }
+          if (!p.TryGetProperty("item", out var si)) break;
+          var step = CodexProtocol.StepOf(si);
+          if (step == null) break;
+          ToolCalls++;
+          if (step.Kind == EngineStepKind.Edit && CodexProtocol.Str(si, "id") is string item && CodexProtocol.ChangeText(si) is string change) Files[item] = change;
+          Hooks?.Step(step);
+          break;
+        case "serverRequest/resolved":
+          if (p.TryGetProperty("requestId", out var rid) && Asks.TryRemove(rid.GetRawText(), out var gone) && !gone.Done) { gone.Withdraw(); Hooks?.Gone(gone.Id); }
           break;
         case "item/completed":
           if (p.TryGetProperty("item", out var ci) && CodexProtocol.Str(ci, "type") == "agentMessage")

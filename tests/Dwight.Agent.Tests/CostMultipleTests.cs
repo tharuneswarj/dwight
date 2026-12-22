@@ -367,7 +367,8 @@ namespace Dwight.Agent.Tests
       Assert.Equal("posture:quality", ChatHeader.CurrentChoice(null, "quality"));
       Assert.Equal("claude-opus-5-5", ChatHeader.CurrentChoice("claude-opus-5-5", "quality"));
       Assert.Equal("posture:balanced", ChatHeader.CurrentChoice("", null));
-      Assert.Contains("var on = string.Equals(c.Id, CurrentChoice(i.ThreadModelId, i.Posture), StringComparison.Ordinal);", Repo("Dwight", "Agent", "ChatHeader.cs"));
+      Assert.Contains("var on = string.Equals(c.Id, current, StringComparison.Ordinal);", Repo("Dwight", "Agent", "ChatHeader.cs"));
+      Assert.Contains(": CurrentChoice(i.ThreadModelId, i.Posture);", Repo("Dwight", "Agent", "ChatHeader.cs"));
     }
 
     // ---- Settings ------------------------------------------------------------------------------------------------------------

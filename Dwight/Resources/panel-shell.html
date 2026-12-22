@@ -486,11 +486,19 @@
     _projCard();
     var icons=_hdrEl('span','icons');
     icons.appendChild(_hdrIcon('hdr-model','','model',s.model.title,function(){ dwightHdrMenu('model'); }));
+    // Brief GT: on Run on: Claude Code or Codex both are that app's own to say, so neither is offered here.
+    if(!s.engine){
     icons.appendChild(_hdrIcon('hdr-approval','',s.approval.mode,s.approval.title,function(){ dwightHdrMenu('approval'); }));
-    icons.appendChild(_hdrIcon('hdr-full',s.full.on?'on':'','full',s.full.tip,function(){ dwightSend('hdr:full:'+(s.full.on?'off':'on')); }));
+    icons.appendChild(_hdrIcon('hdr-full',s.full.on?'on':'','full',s.full.tip,function(){ dwightSend('hdr:full:'+(s.full.on?'off':'on')); })); }
     bar.appendChild(icons);
     _hdrOpen=null; bar.classList.add('on'); _hdrCost();
+    var at=document.getElementById('chatattach'), dr=document.getElementById('drop'), anyFile=_anyFile();
+    if(at){ at.title=anyFile?'Attach files or an image, or paste an image with Ctrl+V':_attachTitle; at.setAttribute('aria-label',anyFile?'Attach files':'Attach an image'); }
+    if(dr) dr.textContent=anyFile?'drop files here':'drop a PNG or JPEG here';
   }
+  var _attachTitle='Attach an image: PNG or JPEG, or paste one with Ctrl+V';
+  // Brief GT: Claude Code and Codex read any file on this computer, so any file can be attached there; an API key's model takes an image.
+  function _anyFile(){ return !!(_hdr&&_hdr.engine); }
   // The line's left: the cost at rest, the live step while a turn runs. The host's text, always.
   function _hdrCost(){
     var c=document.getElementById('hdr-cost'); if(!c||!_hdr) return;
@@ -503,7 +511,7 @@
     _hdrOpen=which; var menu=_hdrEl('div','chipmenu'); menu.id='hdr-menu';
     var list=(which==='model'?_hdr.model.choices:which==='project'?((_hdr.project&&_hdr.project.choices)||[]):_hdr.approval.choices), grp=null;
     for(var i=0;i<list.length;i++){ (function(c){
-      if(c.group && c.group!==grp){ grp=c.group; var g=_hdrEl('div','grp',which==='project'?c.group:c.group==='posture'?'Profile':'Models that run the chat'); g.setAttribute('role','heading'); g.setAttribute('aria-level','3'); menu.appendChild(g); }
+      if(c.group && c.group!==grp){ grp=c.group; var g=_hdrEl('div','grp',which==='project'?c.group:c.group==='posture'?'Profile':c.group==='model'?'Models that run the chat':c.group); g.setAttribute('role','heading'); g.setAttribute('aria-level','3'); menu.appendChild(g); }
       var b=_hdrEl('button','it'+(c.on?' on':''),c.label,c.title); b.onclick=function(){ _hdrOpen=null; dwightSend('hdr:'+which+':'+c.id); }; menu.appendChild(b);
     })(list[i]); }
     bar.appendChild(menu);
@@ -531,6 +539,41 @@
     var pc=document.getElementById('projcard'); if(pc) th.insertBefore(chip,pc); else th.appendChild(chip); }
   function dwightMemoryChipDone(id,words){ var chip=document.getElementById('memchip-'+id); if(!chip) return; var l=chip.querySelector('.mclbl'); if(l) l.textContent=words;
     var u=chip.querySelector('.mcundo'); if(u){ if(words==='Undone') u.remove(); else u.disabled=false; } }
+
+  // Brief GT: WHAT CLAUDE CODE OR CODEX ASKS THE PERSON, at the foot of the thread: may it do this, which of these, or open this link. The turn
+  // waits, and nothing is chosen for the person: no button has the focus and there is no time limit. Every word is placed as text. Live only:
+  // the host draws a waiting card again when the chat is drawn again, and an answered one leaves its line.
+  function dwightEngineAsk(json){ var d; try{ d=JSON.parse(json); }catch(e){ return; } var th=document.getElementById('thread'); if(!th||!d||!d.id) return;
+    if(document.getElementById('ask-'+d.id)) return;
+    var card=_hdrEl('div','askcard'); card.id='ask-'+d.id; card.setAttribute('role','group'); card.setAttribute('aria-label',d.title);
+    card.appendChild(_hdrEl('div','asktitle',d.title));
+    if(d.reason) card.appendChild(_hdrEl('div','askreason',d.reason));
+    if(d.detail) card.appendChild(_hdrEl('pre',d.kind==='permission'?'askdetail':'askdetail plain',d.detail));
+    if(d.url) card.appendChild(_hdrEl('pre','askdetail',d.url));
+    var fields=(d.questions||[]).map(function(q){ return _askQuestion(card,q); });
+    var row=_hdrEl('div','askrow');
+    function send(choice){ var answers={}; if(choice!=='deny') fields.forEach(function(f){ var v=f.value(); if(v.length) answers[f.id]=v; });
+      [].forEach.call(card.querySelectorAll('button,input'),function(b){ b.disabled=true; });
+      dwightSend('engask:'+JSON.stringify({id:d.id,choice:choice,answers:answers})); }
+    function btn(words,cls,choice){ var b=_hdrEl('button','btn sm'+(cls?' '+cls:''),words); b.onclick=function(){ send(choice); }; row.appendChild(b); return b; }
+    if(d.kind==='question'){ var go=btn('Send answer','primary','allow'); btn('Skip','ghost','deny');
+      var ready=function(){ go.disabled=!fields.some(function(f){ return f.value().length>0; }); }; card.addEventListener('input',ready); card.addEventListener('click',ready); ready(); }
+    else if(d.kind==='link'){ btn('Open the link','primary','allow'); btn('Not now','ghost','deny'); }
+    else { btn('Allow once','primary','allow'); if(d.chat) btn(d.chat,'','chat'); btn('Do not allow','ghost','deny'); }
+    card.appendChild(row); th.appendChild(card); th.scrollTop=th.scrollHeight; }
+  // One question: its options as toggles, one or many as it says, and a line to type in where the app takes the person's own words.
+  function _askQuestion(card,q){ var box=_hdrEl('div','askq'); if(q.header) box.appendChild(_hdrEl('div','askhead',q.header)); box.appendChild(_hdrEl('div','asktext',q.text));
+    var picks=[], own=null;
+    (q.options||[]).forEach(function(o){ var b=_hdrEl('button','askopt'); b.type='button'; b.setAttribute('aria-pressed','false'); b.appendChild(_hdrEl('span','askoptname',o.label)); if(o.description) b.appendChild(_hdrEl('span','askoptsaid',o.description));
+      b.onclick=function(){ var on=b.getAttribute('aria-pressed')!=='true'; if(!q.multi){ picks.forEach(function(p){ p.b.setAttribute('aria-pressed','false'); }); if(own&&on) own.value=''; } b.setAttribute('aria-pressed',on?'true':'false'); };
+      picks.push({b:b,label:o.label}); box.appendChild(b); });
+    if(q.free){ own=document.createElement('input'); own.type=q.secret?'password':'text'; own.className='askown'; own.placeholder=picks.length?'Or type your own answer':'Type your answer'; own.setAttribute('aria-label',q.text); own.autocomplete='off';
+      own.addEventListener('input',function(){ if(!q.multi&&own.value) picks.forEach(function(p){ p.b.setAttribute('aria-pressed','false'); }); }); box.appendChild(own); }
+    card.appendChild(box);
+    return { id:q.id, value:function(){ var v=picks.filter(function(p){ return p.b.getAttribute('aria-pressed')==='true'; }).map(function(p){ return p.label; }); if(own&&own.value.trim()) v.push(own.value.trim()); return v; } }; }
+  // The card is answered, or no longer waits: one line stays where it was, or nothing when there is nothing to say.
+  function dwightEngineAskDone(id,words){ var card=document.getElementById('ask-'+id); if(!card) return; if(!words){ card.remove(); return; }
+    var line=_hdrEl('div','askdone',words); card.parentNode.replaceChild(line,card); }
 
   // Lane D: THE COMPOSER, multi-line. Enter sends; Shift+Enter breaks the line, as every chat surface does.
   // These replaced logic that was written INLINE, inside a string inside a string, as escaped-quote
@@ -566,12 +609,17 @@
       else { el.classList.add('gone'); el.querySelector('.imeta').textContent=goneText||''; } } }
   function dwightChatHeld(json){ try{ _held=json?JSON.parse(json):null; }catch(e){ _held=null; } _heldDraw(); }
   function _heldDraw(){ var el=document.getElementById('chatheld'); if(!el) return; el.innerHTML=''; el.classList.toggle('on',!!_held); if(!_held) return;
+    if(_held.files&&_held.files.length){ var fl=_hdrEl('div','heldfiles'); _held.files.forEach(function(f,i){ var c=_hdrEl('span','heldfile'); c.title=f.path||f.name; c.appendChild(_hdrEl('span','hfname',f.name));
+        c.appendChild(_hdrIcon('chatheld-f'+i,'','close','Remove '+f.name,function(){ dwightSend('chatimg:unfile:'+i); })); fl.appendChild(c); }); el.appendChild(fl); }
+    if(!_held.src) return;
     var im=document.createElement('img'); im.alt=''; im.src=_held.src; im.title='Open this image'; im.onclick=function(){ _dwImgModal(_held.src); }; el.appendChild(im);
     var words=_hdrEl('div','words'); words.appendChild(_hdrEl('div','line',_held.line)); if(_held.note) words.appendChild(_hdrEl('div','note',_held.note)); el.appendChild(words);
     el.appendChild(_hdrIcon('chatheld-x','','close','Remove this image',function(){ dwightSend('chatimg:clear'); })); }
   function dwightChatAttach(){ dwightSend('chatimg:pick'); }
-  function _chatImgFile(file){ if(!file) return;
+  function _chatImgFile(file, asFile){ if(!file) return;
     if(file.size>_chatImgMax){ dwightSend('chatimg:big'); return; }
+    if(_anyFile()&&(asFile||(_held&&_held.src)||(file.type!=='image/png'&&file.type!=='image/jpeg'))){   // one picture goes as a picture; the rest are files the app reads
+      var fr=new FileReader(); fr.onload=function(){ dwightSend('chatimg:file:'+encodeURIComponent(file.name||'file')+':'+fr.result); }; fr.onerror=function(){ dwightSend('chatimg:unreadable'); }; fr.readAsDataURL(file); return; }
     if(file.type!=='image/png'&&file.type!=='image/jpeg'){ dwightSend('chatimg:type'); return; }
     var r=new FileReader(); r.onload=function(){ dwightSend('chatimg:'+r.result); }; r.onerror=function(){ dwightSend('chatimg:unreadable'); }; r.readAsDataURL(file); }
   // A copy from a spreadsheet can carry a picture of its cells beside their text, and the text is what was meant there, so words on the clipboard win.
@@ -585,7 +633,7 @@
   // A file dropped anywhere else in the panel does nothing, and text dragged into the box stays the browser's.
   document.addEventListener('dragover',function(e){ if(!_dragsFiles(e)) return; e.preventDefault(); var on=_overComposer(e); e.dataTransfer.dropEffect=on?'copy':'none'; dwightChatDrop(on); });
   document.addEventListener('dragleave',function(e){ if(e.relatedTarget===null) dwightChatDrop(false); });
-  document.addEventListener('drop',function(e){ if(!_dragsFiles(e)) return; e.preventDefault(); dwightChatDrop(false); if(_overComposer(e)) _chatImgFile(e.dataTransfer.files[0]); });
+  document.addEventListener('drop',function(e){ if(!_dragsFiles(e)) return; e.preventDefault(); dwightChatDrop(false); if(!_overComposer(e)) return; var fs=e.dataTransfer.files; for(var i=0;i<(_anyFile()?fs.length:Math.min(1,fs.length));i++) _chatImgFile(fs[i], i>0); });
   // Fit the box to what is in it. The CAP lives in ONE place - max-height on .composer textarea - and the
   // browser clamps to it and scrolls the rest, so there is no second copy of the number here to disagree.
   function dwightComposerGrow(){

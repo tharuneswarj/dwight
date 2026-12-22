@@ -83,7 +83,9 @@
     <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeLocator.cs" Link="claudecode\ClaudeCodeLocator.cs" />
     <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeArgs.cs" Link="claudecode\ClaudeCodeArgs.cs" />
     <Compile Include="..\..\Dwight\ClaudeCode\ClaudeAuth.cs" Link="claudecode\ClaudeAuth.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\EngineTurn.cs" Link="claudecode\EngineTurn.cs" />
     <Compile Include="..\..\Dwight\ClaudeCode\ClaudeStream.cs" Link="claudecode\ClaudeStream.cs" />
+    <Compile Include="..\..\Dwight\ClaudeCode\EngineModels.cs" Link="claudecode\EngineModels.cs" />
     <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeSession.cs" Link="claudecode\ClaudeCodeSession.cs" />
     <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeProvider.cs" Link="claudecode\ClaudeCodeProvider.cs" />
     <Compile Include="..\..\Dwight\ClaudeCode\ClaudeCodeChat.cs" Link="claudecode\ClaudeCodeChat.cs" />

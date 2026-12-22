@@ -28,6 +28,10 @@ namespace Dwight.Config
     /// its own memory, and a coding CLAUDE.md does not belong in Grasshopper work. Claude Code's auto memory stays off either way.</summary>
     public bool ClaudeCodeUseMyClaudeMd { get; set; } = false;
 
+    /// <summary>Brief GU: on Run on: Claude Code, the model Claude Code is asked for, as it names it ("opus"). Empty: none is asked for, so
+    /// Claude Code uses the person's own choice there, or its default.</summary>
+    public string ClaudeCodeModel { get; set; } = "";
+
     /// <summary>Brief GS: on Run on: Codex, the model Codex is asked for. Empty: the default of Codex's own model list, never the model in
     /// the user's Codex config, which may be one their plan does not allow (Tharun's, 17 Dec).</summary>
     public string CodexModel { get; set; } = "";

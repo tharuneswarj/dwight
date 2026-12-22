@@ -124,11 +124,12 @@ namespace Dwight.Codex
       return true;
     }
 
-    /// <summary>The model for a run: the Settings choice, else the default of Codex's model list.</summary>
-    public static string Model(System.Threading.CancellationToken cancel = default)
+    /// <summary>The model picked in Settings, or empty for Codex's default.</summary>
+    public static string Setting { get { try { return (DwightSettings.Current.CodexModel ?? "").Trim(); } catch { return ""; } } }
+
+    /// <summary>The model for a run: the one picked, else the default of Codex's model list.</summary>
+    public static string Model(string chosen, System.Threading.CancellationToken cancel = default)
     {
-      string chosen;
-      try { chosen = DwightSettings.Current.CodexModel; } catch { chosen = null; }
       if (!string.IsNullOrWhiteSpace(chosen)) return chosen.Trim();
       try { return CodexProtocol.PickModel(null, CodexHub.Get(cancel).ModelList(cancel)); } catch { return null; }
     }
@@ -136,18 +137,16 @@ namespace Dwight.Codex
     public static ILlmProvider Provider()
     {
       EnsureWired();
-      string chosen;
-      try { chosen = DwightSettings.Current.CodexModel; } catch { chosen = null; }
-      return new CodexProvider(chosen, WorkDir, c => CodexHub.Get(c));
+      return new CodexProvider(Setting, WorkDir, c => CodexHub.Get(c));
     }
 
     /// <summary>The Codex model a run uses, by name: "GPT-6.3-Astra". Null before the first check has listed the models and none is chosen.</summary>
-    public static string ModelName()
-    {
-      string chosen;
-      try { chosen = DwightSettings.Current.CodexModel; } catch { chosen = null; }
-      return CodexProtocol.DisplayName(chosen, Last.Models);
-    }
+    public static string ModelName() => ModelName(Setting);
+
+    public static string ModelName(string id) => CodexProtocol.DisplayName(id, Last.Models);
+
+    /// <summary>Brief GU: Codex's own list, as the chat's model menu shows it.</summary>
+    public static IReadOnlyList<EngineModel> Models => Last.Models.Select(m => new EngineModel { Id = m.Id, Name = m.Name }).ToList();
 
     /// <summary>The run line's model part: "Codex · GPT-6.3-Astra".</summary>
     public static string RunMeta()

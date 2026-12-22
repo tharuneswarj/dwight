@@ -2,6 +2,8 @@
 
 > **In 1.1 the chat works with the direct tools by default.** Build's chat holds the same 38 tools an outside app gets in MCP mode ([Dwight over MCP](mcp.md)): it places, wires, sets values, writes and runs scripts and reaches into Rhino without a card, and each change is one Ctrl-Z and reports what it changed. The card-based chat described below is still there: set `"ChatTools": "guarded"` in `%APPDATA%\Dwight\settings.json`. Scaffold stays a choice in the panel.
 
+> **On Claude Code or Codex the chat is that app.** It adds the app's own web access, files, shell, MCP servers and skills to Dwight's tools, and asks you on a card in the chat when the app needs your permission. The Approval, Full control and Steps settings below belong to Run on: API key. See [Providers and keys](providers-and-keys.md).
+
 Build is the tool you talk to: it reads the definition open in Grasshopper, plans named regions, builds them, and checks every build. Every change is shown on a card, approved by you or, under an approval mode you chose, automatically, one Ctrl-Z each. Open it from the **Build** entry in the menu. The conversation is its interface, and it is kept per Grasshopper document, so it is there again after a restart.
 
 Scaffold is the map tool inside Build: it lays down empty named regions from a plan, so you can see the work before any component is placed. Build works through a set of small tools of its own. Some read, and run without asking. Everything that changes the canvas goes through a **consent card**.
@@ -39,6 +41,8 @@ Reads run on the canvas as it is now, change nothing, and send only what is list
 - **The setting around it**: the document's units and tolerances, the Grasshopper plugins you have loaded, whether the definition is saved, how the canvas is laid out, where solve time goes, and the description and ports of any installed component. When none is on your canvas, Dwight reads the ports from a temporary instance of the installed type, which is never added to your definition and never solved. If that fails or takes more than a few seconds, it says the ports are unavailable.
 
 ## Showing it an image
+
+On Claude Code or Codex you can attach any file, and several at once; the app reads them from your computer.
 
 Attach a PNG or JPEG with the paper-clip beside the text box, paste one with Ctrl+V, or drop a file on the box. It shows above the box with its size and, on a Claude model from 4.7 on, about how many tokens it adds; on any other model it says the provider counts them. An x takes it away. One image goes with a turn, and a second replaces the first. Dwight downscales it to 1568 px on its longest edge, and keeps it with the chat on your computer.
 

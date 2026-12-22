@@ -75,10 +75,10 @@ namespace Dwight.Agent.Tests
     {
       var manifest = Repo("packaging", "manifest.yml");
       // A folded block, so a phrase may break across two lines and a blank line is a paragraph break; the flattening joins both.
-      // The text is Tharun's own of 5 November 2026 (the 1.0.1 package): the short line first, then the paragraph.
+      // The text is Tharun's own of 5 November 2026 (the 1.0.1 package), brought up to 1.1 in Brief GT: the short line first, then the paragraph.
       var flat = System.Text.RegularExpressions.Regex.Replace(manifest, @"\n\s+", " ");
-      Assert.Contains("AI inside the Grasshopper canvas. Explain, diagnose, reorganise, simplify or build any selection. Your own API key, or fully local with Ollama.", flat);
-      Assert.Contains("Select some components, press Ctrl+Shift+Right-click, pick a tool. The model does the judgement. The plugin handles everything exact in C#, like component ids, positions, group boundaries and wiring, and checks every change it makes. Open source. Windows, Rhino 8.24+. Docs at dwight.tha.run.", flat);
+      Assert.Contains("AI inside the Grasshopper canvas. Explain, diagnose, reorganise, simplify or build any selection. Runs on your own API key, your own Claude Code or Codex, or fully local with Ollama.", flat);
+      Assert.Contains("Select some components, press Ctrl+Shift+Right-click, pick a tool. The model does the judgement. The plugin handles everything exact in C#, like component ids, positions, group boundaries and wiring, and checks every change it makes. MCP mode opens Grasshopper and Rhino to Claude Code, Codex or Claude Desktop. Open source. Windows, Rhino 8.24+. Docs at dwight.tha.run.", flat);
       Assert.DoesNotContain("free", flat, StringComparison.OrdinalIgnoreCase); // Tharun, 6 November: "open source" says it; a person pays the provider, never Dwight.
 
       var keywords = manifest.Substring(manifest.IndexOf("keywords:", StringComparison.Ordinal)).Split('\n')

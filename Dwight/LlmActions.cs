@@ -2734,7 +2734,7 @@ namespace Dwight
     /// <summary>"Provider · Model" shown in the loader while a task runs, so the user always knows which
     /// brain is working (Tharun).</summary>
     private static string RunMeta(ModelInfo model) => Dwight.Codex.LocalEngine.On
-      ? Dwight.Codex.LocalEngine.RunMeta(model)
+      ? Dwight.Codex.LocalEngine.RunMeta()
       : $"{DwightConfig.ProviderLabel(model.Provider)} · {model.DisplayName}";
 
     private static void Accumulate(LlmUsage total, LlmUsage one)
@@ -2773,7 +2773,11 @@ namespace Dwight
         Searches = u.WebSearchRequests,
         Chars = chars,
       };
-      if (Dwight.Codex.LocalEngine.On) sp.CostText = Dwight.Codex.LocalEngine.CostText;   // Brief FY: no price, no cents (ADR-110 point 5)
+      if (Dwight.Codex.LocalEngine.On)   // Brief FY: no price, no cents (ADR-110 point 5); Brief GU: and the engine's model, not the catalogue's
+      {
+        sp.CostText = Dwight.Codex.LocalEngine.CostText;
+        sp.Model = Dwight.Codex.LocalEngine.ModelName(Dwight.Codex.LocalEngine.Setting) ?? Dwight.Codex.LocalEngine.Name;
+      }
       else if (model.IsLocal) sp.CostText = "local · free";
       else if (model.IsSubscription) sp.CostText = SpendMath.OllamaCloudCostText;
       else
@@ -2799,8 +2803,8 @@ namespace Dwight
       }
       // Brief V: say how many searches ran, so a number that includes them is explained. Absent when none did.
       if (u.WebSearchRequests > 0) costText += " · " + Dwight.Agent.WebSearch.SearchesText(u.WebSearchRequests);
-      // Rhino check of 17 Dec: on Codex the catalogue model (a Claude one) is not what ran; name the Codex model.
-      var name = Dwight.Codex.CodexMode.On ? (Dwight.Codex.CodexMode.ModelName() ?? "Codex")
+      // Rhino check of 17 Dec, Brief GU: on Claude Code and Codex the catalogue model is not what ran; name the engine's.
+      var name = Dwight.Codex.LocalEngine.On ? (Dwight.Codex.LocalEngine.ModelName(Dwight.Codex.LocalEngine.Setting) ?? Dwight.Codex.LocalEngine.Name)
         : model.DisplayName?.StartsWith("Claude ", StringComparison.Ordinal) == true ? model.DisplayName.Substring(7) : model.DisplayName;
       return $"{name} · {elapsed.TotalSeconds:0.0}s · {costText}" + (u.CacheHit ? " · cached" : "");
     }
@@ -2816,7 +2820,7 @@ namespace Dwight
     /// that loads the key and enforces local-only egress, ADR-066).</summary>
     private static ILlmProvider NewProvider(ModelInfo model)
       => Dwight.Codex.LocalEngine.On
-        ? Dwight.Codex.LocalEngine.Provider(model)   // Brief FY: the user's own Claude Code (ADR-110)
+        ? Dwight.Codex.LocalEngine.Provider()   // Brief FY: the user's own Claude Code (ADR-110)
         : LlmProviders.Create(model.Provider ?? DwightSettings.Current.EffectiveProvider, model.Id);
 
     /// <summary>Brief FY: can a verb run now? The API key for the chosen provider, or in Claude Code mode a Claude Code that looks ready.</summary>

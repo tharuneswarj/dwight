@@ -1022,7 +1022,7 @@ namespace Dwight.Data
 
       // Brief BJ: a table, not prose. WHAT GOES and WHEN are computed from each row's own fields and scope, so the page cannot say more or less than the
       // contract; a row's full sentence stays on it as its tooltip. There is no "what never goes" column: only what every field proves is stated, below.
-      sb.Append("<p class=\"sendsnote\">Nothing is sent unless you run an action.</p>");
+      sb.Append("<p class=\"sendsnote\">Nothing is sent unless you run an action.</p><p class=\"sendsnote\">").Append(EngineLine).Append("</p>");
       sb.Append("<table class=\"sendstable\"><thead><tr><th>Action</th><th>What goes</th><th>When</th></tr></thead><tbody>");
       foreach (var r in verbs) SendsRow(sb, r, r.Title);
       sb.Append("<tr class=\"group\"><td colspan=\"3\">The Build chat</td></tr>");
@@ -1050,6 +1050,11 @@ namespace Dwight.Data
     /// <summary>Stated because a test reads every field of every row and finds neither. File paths are not on this line: Diagnose forwards Grasshopper's own
     /// error text verbatim, and a component can put a path in it, so the claim would not be true.</summary>
     public const string NeverLine = "No row sends a component's guid or its position on the canvas.";
+
+    /// <summary>Brief GT: the rows are the verbs' and the card-based chat's. The direct tools read positions, data and Rhino (ADR-111), and on Claude Code or
+    /// Codex the Build chat is that app with its own web, files and servers, so this block says so before the table instead of leaving the table to imply less.</summary>
+    public const string EngineLine = "The Build chat's direct tools also send component positions, the values on a port they are asked to read, and what they read from Rhino. " +
+      "On Claude Code or Codex, the Build chat is your own app: it can also read your files, use the web and call your MCP servers, asking you as that app is set to.";
 
     /// <summary>"Structure, Facts": the kinds of thing this row's fields carry, in a fixed order, from the row itself.</summary>
     public static string WhatGoes(PayloadRow r)

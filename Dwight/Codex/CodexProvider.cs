@@ -45,12 +45,12 @@ namespace Dwight.Codex
         _on = _host(cancel);
         var model = ModelId;
         if (string.IsNullOrEmpty(model)) { try { model = CodexProtocol.PickModel(null, _on.ModelList(cancel)); } catch (OperationCanceledException) { throw; } catch { model = null; } }
-        _thread = _on.StartThread(model, _cwd, request.System, null, null, cancel);
+        _thread = _on.StartThread(model, _cwd, request.System, cancel);
         text = ClaudeCodeProvider.FirstMessage(request, null, request.StructuredSchemaJson);
       }
       else text = ClaudeCodeProvider.Later(request.Messages, _consumed);
 
-      var turn = _on.Ask(_thread, text, null, cancel);
+      var turn = _on.Ask(_thread, text, cancel);
       _consumed = (request.Messages?.Count ?? 0) + 1;
       if (turn.IsError) throw new LlmException(CodexProtocol.ErrorSentence(turn.Error));
       return new LlmResponse

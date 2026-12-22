@@ -29,18 +29,24 @@ namespace Dwight.ClaudeCode
         // Brief GM: only the person's own user settings (sign-in, proxy, env), never a project's or a local one. Dwight's work folder
         // has none, so this is belt and braces; CLAUDE.md and auto memory are kept out by Environment below.
         "--setting-sources", "user",
-        "--model", string.IsNullOrEmpty(model) ? DefaultModel : model,
       };
+      AddModel(a, model);
       if (!string.IsNullOrEmpty(system) && system.Length <= MaxArgChars) { a.Add("--append-system-prompt"); a.Add(system); }
       if (!string.IsNullOrEmpty(schemaJson) && schemaJson.Length <= MaxArgChars) { a.Add("--json-schema"); a.Add(schemaJson); }
       return a;
     }
 
     /// <summary>
-    /// Brief GR: the Build chat on Claude Code. One conversation per chat thread, with no file or shell tools and exactly one MCP server,
-    /// Dwight's private chat endpoint, whose tools run without asking (the person chose Run on: Claude Code and is in Dwight's own chat).
+    /// Brief GR, opened by Brief GT (Tharun's ruling of 18 December 2026: Run on: Claude Code is the whole of Claude Code): one conversation
+    /// per chat thread with everything the person's own Claude Code has, their tools, web, MCP servers, plugins, skills and permission
+    /// rules, plus Dwight's private chat endpoint, whose tools run without asking. What their rules would ask about comes to Dwight as a
+    /// question (<c>--permission-prompt-tool stdio</c>) and is shown in the chat. Never <c>--dangerously-skip-permissions</c>.
+    /// The person's own Connect entry and plugin for Dwight are left out of this one conversation, or every Dwight tool would be there twice
+    /// and the second set would find the canvas locked by the first; the config's "dwight" replaces an entry of that name, and
+    /// <see cref="NoDwightPlugin"/> switches the plugin off (both measured on 2.1.355).
     /// </summary>
-    public static List<string> Chat(string model, string system, string mcpConfigJson)
+    /// <param name="folderTrusted">The person trusted this folder in Claude Code, so its own settings load too (<see cref="EngineFolder"/>).</param>
+    public static List<string> Chat(string model, string system, string mcpConfigJson, bool folderTrusted = false)
     {
       var a = new List<string>
       {
@@ -48,18 +54,29 @@ namespace Dwight.ClaudeCode
         "--input-format", "stream-json",
         "--output-format", "stream-json",
         "--verbose",
-        "--tools", "",
         "--mcp-config", mcpConfigJson ?? "{}",
-        "--strict-mcp-config",
         "--allowedTools", ChatTools,
-        "--disable-slash-commands",
+        "--permission-prompt-tool", "stdio",
+        "--settings", NoDwightPlugin,
         "--no-session-persistence",
-        "--setting-sources", "user",
-        "--model", string.IsNullOrEmpty(model) ? DefaultModel : model,
       };
+      AddModel(a, model);
+      if (!folderTrusted) { a.Add("--setting-sources"); a.Add("user"); }
       if (!string.IsNullOrEmpty(system) && system.Length <= MaxArgChars) { a.Add("--append-system-prompt"); a.Add(system); }
       return a;
     }
+
+    /// <summary>Settings for the chat's conversation only: the plugin Connect Claude Code installs is off in it.</summary>
+    public const string NoDwightPlugin = "{\"enabledPlugins\":{\"dwight@skills-dir\":false}}";
+
+    /// <summary>The chat's environment: the person's own CLAUDE.md and memory load, as in their own window. Background commands are off,
+    /// because nothing would report them once the turn has ended. Windows does not look for a program in the working folder first, which
+    /// holds the person's files and not programs they chose.</summary>
+    public static Dictionary<string, string> ChatEnvironment() => new Dictionary<string, string>
+    {
+      ["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1",
+      ["NoDefaultCurrentDirectoryInExePath"] = "1",
+    };
 
     /// <summary>The one MCP server name the chat's Claude Code knows, and the tool pattern it may call without asking.</summary>
     public const string ChatServer = "dwight";
@@ -113,7 +130,20 @@ namespace Dwight.ClaudeCode
 
     public static List<string> McpRemove(string name) => new List<string> { "mcp", "remove", "--scope", "user", name };
 
-    public const string DefaultModel = "sonnet";
+    /// <summary>Brief GU: no model picked asks for none, so Claude Code uses the person's own choice there, or its default.</summary>
+    private static void AddModel(List<string> a, string model)
+    {
+      if (string.IsNullOrWhiteSpace(model)) return;
+      a.Add("--model"); a.Add(model.Trim());
+    }
+
+    /// <summary>Brief GU: Claude Code started only to be asked which models it offers (<see cref="EngineModels.ClaudeQuestion"/>). It gets no
+    /// message, so no turn runs, and none of the person's MCP servers or hooks start for it.</summary>
+    public static List<string> ModelList() => new List<string>
+    {
+      "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+      "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--setting-sources", "user", "--settings", "{\"disableAllHooks\":true}",
+    };
 
     /// <summary>One argument quoted for a Windows command line as <c>CommandLineToArgvW</c> splits it (the rule the spike's
     /// <c>Quote-Arg</c> used, measured to carry a JSON schema intact). Used where <c>ProcessStartInfo.ArgumentList</c> does not exist

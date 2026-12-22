@@ -31,6 +31,7 @@
   .mcpsaid{margin-top:var(--space-s);padding:var(--space-s);font:var(--type-caption) var(--font-body);color:var(--body);background:var(--inset);border-left:var(--border-w-strong) solid var(--accent)}
   .mcpsaid[hidden]{display:none}
   .infobtn{display:inline-grid;place-items:center;margin-left:var(--space-2xs);padding:0;vertical-align:middle;color:var(--subtle);background:transparent;border:0;cursor:pointer;opacity:.55}
+  .infobtn[hidden]{display:none}
   .infobtn:hover,.infobtn:focus-visible,.infobtn[aria-expanded="true"]{opacity:1;color:var(--accent-ink)}
   .field > .hint[hidden],.pane > .hint[hidden],.railitem[hidden]{display:none}
   .navtitle .infobtn{margin-left:var(--space-xs)}
@@ -85,14 +86,17 @@
             <div class="row2 rowgap"><button class="btn" onclick="dwightSend('cx:check')">Check</button>
               <button class="btn" id="cxsignin" onclick="dwightSend('cx:signin')">Sign in</button></div></div>
           <div class="field" id="cxmodelfield" hidden><label>Codex model</label><div class="dd" id="cxmodel"></div>
-            <div class="hint">The model Codex runs Dwight on. Codex's default leaves it to Codex's own list for your account, not the model in your Codex config.</div></div>
+            <div class="hint">The model Codex runs Dwight on. The list is Codex's own, for your account: when a new model comes out, update Codex and it shows here. Codex's default is that list's default, not the model in your Codex config. A Build chat can pick its own under its text box.</div></div>
           <div class="field" id="ccfield" hidden>
             <div class="keyrow"><span class="keydot" id="ccdot"></span><span class="st" id="ccst">Not checked yet</span></div>
             <div class="row2 rowgap"><button class="btn" onclick="dwightSend('cc:check')">Check</button>
               <button class="btn" id="ccsignin" onclick="dwightSend('cc:signin')">Sign in</button></div>
+            <!-- Brief GU: Claude Code's own model list, asked of the installed Claude Code at every check. -->
+            <div class="field rowgap" id="ccmodelfield" hidden><label>Claude Code model</label><div class="dd" id="ccmodel"></div>
+              <div class="hint">The model Claude Code runs Dwight on. The list is Claude Code's own: when a new model comes out, update Claude Code and it shows here. Claude Code's default lets Claude Code choose; the line under the Build chat's text box names the model that ran. A Build chat can pick its own under its text box.</div></div>
             <!-- Brief GM: Dwight keeps Claude Code's own CLAUDE.md files and auto memory out of its runs; this lets the CLAUDE.md files back in. Auto memory stays off. -->
             <div class="swrow"><label>Use my CLAUDE.md</label><button class="sw" id="ccownmd" role="switch" aria-label="Use my CLAUDE.md" aria-checked="false" onclick="setCcOwnMd(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
-            <div class="hint swsent" id="hint-ccownmd" hidden>Your own CLAUDE.md instructions load into Dwight's Claude Code runs. Claude Code's auto memory stays off either way.</div></div>
+            <div class="hint swsent" id="hint-ccownmd" hidden>Your own CLAUDE.md instructions load into Explain, Diagnose, Reorganise and Simplify. The Build chat always reads them, as Claude Code itself does.</div></div>
           <div id="apikeyslot"><div id="apikeyblock">
           <div class="field"><label>Provider</label><div class="dd" id="provider"></div></div>
           <div class="localbadge" id="localbadge"><svg class="ic sm" aria-hidden="true"><use href="#ic-lock"/></svg><span id="localtext">Fully local. Nothing leaves your machine.</span></div>
@@ -167,16 +171,18 @@
         <section class="pane" data-pane="Build" hidden>
           <h1 class="navtitle">Build</h1>
           <div class="hint" id="hint-chatdefaults">A chat keeps its own model, approval mode and Full control; change them under the chat's text box. These are the defaults for a new chat.</div>
+          <!-- Brief GT: on Claude Code and Codex the chat is that app with its own permissions, web and files, so the four settings below are not shown there. -->
+          <div class="hint" id="buildengine" hidden></div>
           <div class="field"><label>Build style</label><div class="dd" id="buildstyle" data-vals="components scripts auto">
               <div class="opt">Components: every step is a component on the canvas, sliders reach everything, Dwight checks the wiring.</div>
               <div class="opt">Scripts: one C# or Python script per region where the logic is a loop or a formula, inputs and outputs still as components, far fewer steps and tokens, the source shown whole before it runs.</div>
               <div class="opt">Let Dwight choose: components for inputs, outputs and anything you will tweak, scripts for the algorithmic middle.</div></div></div>
-          <div class="field"><label>Approval</label><div class="dd" id="approval" data-vals="ask scripts_and_deletions never">
+          <div class="field" data-apionly><label>Approval</label><div class="dd" id="approval" data-vals="ask scripts_and_deletions never">
               <div class="opt">Ask every time: every change waits for your click on its card.</div>
               <div class="opt">Ask for scripts and deletions only: Dwight applies sliders, wires, placements and builds of components on its own, shows each card marked as approved automatically, and still asks before a script runs or a component is deleted.</div>
               <div class="opt">Do not ask: every change Dwight can check is applied on its own; it still asks before Reorganise and Simplify. With Full control on, a script runs without asking too, and one Ctrl-Z may not undo everything it touches. Every other change is one Ctrl-Z.</div></div>
             <div class="hint"><div class="optnote">A conversation keeps the mode it was opened with, so changing this does not change one that is already open.</div></div></div>
-          <div class="field"><label>Steps per turn</label><div class="dd" id="steps" data-vals="4 8 12 16 20 30 40">
+          <div class="field" data-apionly><label>Steps per turn</label><div class="dd" id="steps" data-vals="4 8 12 16 20 30 40">
               <div class="opt">4: for short questions; a turn may stop before it has read enough.</div>
               <div class="opt">8: for a small definition.</div>
               <div class="opt">12: the default.</div>
@@ -186,9 +192,9 @@
               <div class="opt">40: the most a turn may take; each step costs tokens.</div></div>
             <div class="hint"><div class="optnote">How many steps a chat turn may take before Dwight asks it to say where it got to. Every chat takes this from its next turn. An approved build has its own budget of 30. A longer task, such as a build with many regions or a long script, may need more steps; raise this if turns end before the work is done.</div></div></div>
           <!-- On or off is a switch. Tharun, 18 Dec: Full control's warning and web search's privacy sentence sit behind the info icon too, like every other explanation. -->
-          <div class="field swfield"><div class="swrow"><label>Full control</label><button class="sw" id="fullcontrol" role="switch" aria-label="Full control" aria-checked="false" onclick="setFullControl(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
+          <div class="field swfield" data-apionly><div class="swrow"><label>Full control</label><button class="sw" id="fullcontrol" role="switch" aria-label="Full control" aria-checked="false" onclick="setFullControl(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
             <div class="hint swsent" id="hint-fullcontrol" hidden>Full control: everything Build has, plus Dwight can run a script you have read, with full access to Rhino and this definition. Dwight cannot check what such a script does, and one Ctrl-Z may not undo everything it touches. It costs more tokens, and nothing it does is proven. For people who know Grasshopper and Rhino and want speed. Turn it on only when you need it. With the Do not ask approval mode, a script runs without asking, and you read it afterwards.</div></div>
-          <div class="field swfield"><div class="swrow"><label>Web search</label><button class="sw" id="websearch" role="switch" aria-label="Web search" aria-checked="false" onclick="setWebSearch(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
+          <div class="field swfield" data-apionly><div class="swrow"><label>Web search</label><button class="sw" id="websearch" role="switch" aria-label="Web search" aria-checked="false" onclick="setWebSearch(this.getAttribute('aria-checked')==='true'?'off':'on')"><i></i></button></div>
             <div class="hint swsent" id="hint-websearch" hidden>Let the model search the web through your provider's own search. Off by default. The query leaves your machine exactly as your prompts already do; Dwight itself never fetches a page.</div></div>
         </section>
 
@@ -365,7 +371,7 @@
     ddMake(document.getElementById('override'),{ label:'Pin a model', value:d['override'], options:(d.overrides||[]).map(function(p){ return { value:p.id, name:p.name, sentence:p.sentence||'' }; }), onPick:function(v){ dwightSend('override:'+v); } });
     renderRecon(d.models||[]);
     THEME=d.theme; choice('theme','Theme',THEME,setTheme);
-    choice('engine','Run on',d.engine||'apikey',setEngine); dwightClaude(d.engine, d.ccState, d.ccSentence); dwightCodex(d.engine, d.cxState, d.cxSentence, d.cxModels, d.cxModel); dwightMcp(d.mcp);
+    choice('engine','Run on',d.engine||'apikey',setEngine); dwightClaude(d.engine, d.ccState, d.ccSentence); dwightClaudeModels(d.engine, d.ccModels||[], d.ccModel); dwightCodex(d.engine, d.cxState, d.cxSentence, d.cxModels, d.cxModel); dwightMcp(d.mcp);
     choice('wires','Wires between groups',d.wires||'faint',setWires);
     choice('arrangement','Arrangement',d.arrangement||'flow',setArrangement);
     choice('inputscol','Inputs',d.inputsColumn||'on',setInputsColumn);
@@ -412,7 +418,11 @@
   function dwightRunOn(engine){ var cc = engine==='claudecode' || engine==='codex', blk=document.getElementById('apikeyblock'); if(!blk) return;
     blk.hidden=cc;
     var m=document.querySelector('.railitem[data-g="Model"]'); if(m) m.hidden=cc;
-    if(cc && GROUP==='Model') dwightSettingsGo('Connection'); }
+    if(cc && GROUP==='Model') dwightSettingsGo('Connection');
+    var app=engine==='codex'?'Codex':'Claude Code', said=document.getElementById('buildengine');
+    document.querySelectorAll('[data-apionly]').forEach(function(f){ f.hidden=cc; });
+    var info=document.querySelector('[data-pane=Build] > .navtitle .infobtn'), d=document.getElementById('hint-chatdefaults'); if(info) info.hidden=cc; if(cc && d) d.hidden=true;
+    said.hidden=!cc; said.textContent=cc?'The Build chat is your own '+app+', with Dwight\'s tools added: its web access, your files, the shell, and your own MCP servers and skills. What it may do without asking is set in '+app+'; anything else it asks you in the chat.':''; }
   function dwightClaude(engine, state, sentence){ var f=document.getElementById('ccfield'); if(!f) return; f.hidden = engine!=='claudecode'; dwightRunOn(engine);
     document.getElementById('ccst').textContent = state==='ready' ? (sentence || 'Signed in') : (sentence || 'Not checked yet');
     document.getElementById('ccdot').classList.toggle('ok', state==='ready');
@@ -423,11 +433,17 @@
     document.getElementById('cxdot').classList.toggle('ok', state==='ready');
     var si=document.getElementById('cxsignin'); var hide = state==='ready' || state==='missing'; si.hidden = hide; si.style.display = hide ? 'none' : '';
     if(typeof models==='string'){ try{ models=JSON.parse(models); }catch(e){ models=null; } }
-    var mf=document.getElementById('cxmodelfield'); if(!mf) return;
+    engineModels('cx','Codex',on,models,chosen); }
+  // Brief GU: one app's model pick, filled from the list that app gave. No list yet, or none: the row stays hidden and the app's default runs.
+  function engineModels(key, app, on, models, chosen){ var mf=document.getElementById(key+'modelfield'); if(!mf) return;
     if(models===undefined || models===null){ mf.hidden = !on || mf.dataset.filled!=='1'; return; }
-    var opts=[{ value:'', name:"Codex's default" }].concat(models.map(function(m){ return { value:m.id, name:m.name }; }));
-    ddMake(document.getElementById('cxmodel'),{ label:'Codex model', value:chosen||'', options:opts, onPick:function(v){ dwightSend('cxmodel:'+v); } });
+    var opts=[{ value:'', name:app+"'s default" }].concat(models.map(function(m){ return { value:m.id, name:m.name }; }));
+    if(chosen && !models.some(function(m){ return m.id===chosen; })) opts.push({ value:chosen, name:chosen });
+    ddMake(document.getElementById(key+'model'),{ label:app+' model', value:chosen||'', options:opts, onPick:function(v){ dwightSend(key+'model:'+v); } });
     mf.dataset.filled = models.length ? '1' : ''; mf.hidden = !on || !models.length; }
+  function dwightClaudeModels(engine, models, chosen){
+    if(typeof models==='string'){ try{ models=JSON.parse(models); }catch(e){ models=null; } }
+    engineModels('cc','Claude Code',engine==='claudecode',models,chosen); }
   function setArrangement(a){ dwightSend('arrangement:'+a); }
   function setInputsColumn(v){ dwightSend('inputscol:'+v); }
   function setBuildStyle(v){ dwightSend('buildstyle:'+v); }

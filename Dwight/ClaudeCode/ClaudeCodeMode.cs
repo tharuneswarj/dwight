@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -6,7 +7,6 @@ using System.Text;
 using System.Threading.Tasks;
 using Dwight.Config;
 using Dwight.Llm;
-using Dwight.Models;
 
 namespace Dwight.ClaudeCode
 {
@@ -60,6 +60,18 @@ namespace Dwight.ClaudeCode
       return ClaudeCodeArgs.Environment(own);
     }
 
+    /// <summary>Brief GT: did the person trust this folder in their own Claude Code? Read from its own record, never written.</summary>
+    public static bool FolderTrusted(string folder)
+    {
+      try
+      {
+        var dir = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
+        var path = string.IsNullOrEmpty(dir) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude.json") : Path.Combine(dir, ".claude.json");
+        return File.Exists(path) && EngineFolder.Trusted(folder, File.ReadAllText(path));
+      }
+      catch { return false; }
+    }
+
     /// <summary>Wire the pool to the real process once, and close every conversation when Rhino closes.</summary>
     public static void EnsureWired()
     {
@@ -69,6 +81,8 @@ namespace Dwight.ClaudeCode
         _wired = true;
       }
       ClaudeCodePool.Start = ClaudeProcess.Starter(Exe, WorkDir, RunEnvironment);
+      ClaudeCodeChat.StartIn = (args, folder) => ClaudeProcess.Starter(Exe, string.IsNullOrEmpty(folder) ? WorkDir : folder, ClaudeCodeArgs.ChatEnvironment)(args);
+      ClaudeCodeProvider.RanOnDefault = id => { lock (Gate) _defaultRan = id; };
       try { Rhino.RhinoApp.Closing += (s, e) => ClaudeCodePool.Shutdown(); } catch { }
     }
 
@@ -106,6 +120,58 @@ namespace Dwight.ClaudeCode
     }
 
     public static Task<ClaudeAuth.Status> CheckAsync() => Task.Run(Check);
+
+    // ---- Brief GU: the models Claude Code offers ---------------------------------------------------------------------
+
+    private static List<EngineModel> _models = new List<EngineModel>();
+    private static bool _asking;
+    private static string _defaultRan;   // the model Claude Code last ran on when none was picked
+
+    /// <summary>The models Claude Code listed last; empty before the first answer.</summary>
+    public static IReadOnlyList<EngineModel> Models { get { lock (Gate) return _models; } }
+
+    /// <summary>Raised (off the UI thread) when Claude Code has answered with a list.</summary>
+    public static event Action ModelsListed;
+
+    /// <summary>
+    /// Ask the installed Claude Code which models it offers, in the background: each time Settings checks it, so an updated Claude Code's new
+    /// models appear, and once for a chat that has no list yet. A list that does not come leaves the last one in place.
+    /// </summary>
+    public static void AskModels()
+    {
+      lock (Gate) { if (_asking) return; _asking = true; }
+      Task.Run(() =>
+      {
+        List<EngineModel> found = null;
+        try
+        {
+          using (var p = ClaudeProcess.Starter(Exe, WorkDir, RunEnvironment)(ClaudeCodeArgs.ModelList()))
+          using (new System.Threading.Timer(_ => { try { p.Kill(); } catch { } }, null, 30_000, System.Threading.Timeout.Infinite))
+          {
+            p.WriteLine(EngineModels.ClaudeQuestion());
+            string line;
+            while (found == null && (line = p.ReadLine()) != null) found = EngineModels.ReadClaude(line);
+            p.CloseInput();
+            p.Kill();
+          }
+        }
+        catch { }
+        lock (Gate) { _asking = false; if (found != null && found.Count > 0) _models = found; }
+        if (found != null && found.Count > 0) { try { ModelsListed?.Invoke(); } catch { } Dwight.Codex.LocalEngine.RaiseChanged(); }
+      });
+    }
+
+    /// <summary>The model picked in Settings, or empty for Claude Code's own default.</summary>
+    public static string Setting { get { try { return (DwightSettings.Current.ClaudeCodeModel ?? "").Trim(); } catch { return ""; } } }
+
+    /// <summary>The name of a picked model; for the default, the model Claude Code last ran on without a pick, or null before it has.</summary>
+    public static string ModelName(string id)
+    {
+      if (!string.IsNullOrEmpty(id)) return EngineModels.NameOf(id, Models);
+      string ran;
+      lock (Gate) ran = _defaultRan;
+      return string.IsNullOrEmpty(ran) ? null : EngineModels.ClaudeName(null, ran);
+    }
 
     /// <summary>For a verb about to run: true when the last check said Ready, or when there was none yet and claude.exe is there (the
     /// call itself then says if it is signed out). A fresh check is started in the background when the last one is older than five minutes.</summary>
@@ -154,23 +220,18 @@ namespace Dwight.ClaudeCode
       catch { return false; }
     }
 
-    /// <summary>The model Claude Code is asked for: the catalogue's Claude model for a Claude id, else the Anthropic model of the same tier,
-    /// else Claude Code's own "sonnet".</summary>
-    public static ModelInfo ModelFor(ModelInfo resolved)
-    {
-      if (resolved != null && resolved.Provider == DwightConfig.ProviderAnthropic) return resolved;
-      var anthropic = DwightConfig.ModelsForProvider(DwightConfig.ProviderAnthropic);
-      return anthropic.FirstOrDefault(m => resolved != null && m.Tier == resolved.Tier) ?? anthropic.FirstOrDefault(m => m.Tier == "Mid") ?? resolved;
-    }
-
-    public static ILlmProvider Provider(ModelInfo resolved)
+    public static ILlmProvider Provider()
     {
       EnsureWired();
-      return new ClaudeCodeProvider(ModelFor(resolved)?.Id ?? ClaudeCodeArgs.DefaultModel);
+      return new ClaudeCodeProvider(Setting);
     }
 
-    /// <summary>The run line's model part: "Claude Code · Sonnet 4.6".</summary>
-    public static string RunMeta(ModelInfo resolved) => "Claude Code · " + (ModelFor(resolved)?.DisplayName ?? "Sonnet");
+    /// <summary>The run line's model part: "Claude Code · Opus 5.6".</summary>
+    public static string RunMeta()
+    {
+      var name = ModelName(Setting);
+      return "Claude Code" + (name == null ? "" : " · " + name);
+    }
 
     public const string CostText = Dwight.Session.SpendLedgerCore.ClaudePlanCostText;
   }

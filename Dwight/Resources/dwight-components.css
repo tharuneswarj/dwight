@@ -392,6 +392,26 @@ tbody td:first-child{font:var(--type-label) var(--font-body);color:var(--text)}
 .projcard .pcname{flex:1 1 120px;min-width:0;min-height:var(--control-h-sm);padding:0 var(--space-xs);font:var(--type-control) var(--font-body);color:var(--text);background:var(--inset);border:var(--border-w) solid var(--border)}
 .memchip{display:flex;align-items:center;gap:var(--space-xs);margin:var(--space-xs) 0;font:var(--type-caption) var(--font-mono);color:var(--subtle)}
 .memchip .mclbl{flex:1;min-width:0}
+/* Brief GT: what Claude Code or Codex asks the person. The whole of it is on the card; a long one scrolls in place, never cut. */
+.askcard{margin:var(--space-s) 0;padding:var(--space-s);border:var(--border-w) solid var(--accent-ink);background:var(--raised)}
+.askcard .asktitle{font:var(--type-label) var(--font-body);color:var(--text)}
+.askcard .askreason,.askcard .asktext{font:var(--type-caption) var(--font-body);color:var(--body);margin-top:var(--space-xs)}
+.askcard .askdetail{margin:var(--space-xs) 0 0;padding:var(--space-xs);max-height:40vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:var(--type-caption) var(--font-mono);color:var(--text);background:var(--inset);border:var(--border-w) solid var(--border)}
+.askcard .askdetail.plain{padding:0;background:transparent;border:0;font:var(--type-caption) var(--font-body)}
+.askcard .askrow{display:flex;flex-wrap:wrap;gap:var(--space-xs);margin-top:var(--space-s)}
+.askcard .askq{margin-top:var(--space-s)}
+.askcard .askhead{font:var(--type-caption) var(--font-mono);color:var(--subtle)}
+.askcard .askopt{display:block;width:100%;min-height:var(--control-h-sm);margin-top:var(--space-xs);padding:var(--space-xs) var(--space-s);text-align:left;color:var(--text);background:var(--inset);border:var(--border-w) solid var(--border);cursor:pointer}
+.askcard .askopt:hover{border-color:var(--border-strong)}
+.askcard .askopt[aria-pressed="true"]{border-color:var(--accent-ink);background:var(--accent-tint)}
+.askcard .askoptname{display:block;font:var(--type-control) var(--font-body)}
+.askcard .askoptsaid{display:block;font:var(--type-caption) var(--font-body);color:var(--subtle)}
+.askcard .askown{width:100%;min-height:var(--control-h-sm);margin-top:var(--space-xs);padding:0 var(--space-xs);font:var(--type-control) var(--font-body);color:var(--text);background:var(--inset);border:var(--border-w) solid var(--border)}
+.askdone,.usedline{margin:var(--space-xs) 0 0;font:var(--type-caption) var(--font-mono);color:var(--subtle);overflow-wrap:anywhere}
+.askdone{margin-bottom:var(--space-xs)}
+.heldfiles{display:flex;flex-wrap:wrap;gap:var(--space-xs);min-width:0}
+.heldfile{display:inline-flex;align-items:center;gap:var(--space-xs);max-width:100%;padding-left:var(--space-xs);font:var(--type-caption) var(--font-mono);color:var(--text);background:var(--inset);border:var(--border-w) solid var(--border)}
+.heldfile .hfname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .resume{margin:var(--space-s);padding:var(--space-s);border:var(--border-w) solid var(--border);background:var(--raised)}
 .resume .rh{font:var(--type-label) var(--font-body);color:var(--text);margin-bottom:var(--space-xs)}
 .resume .rnote{font:var(--type-caption) var(--font-body);color:var(--text);white-space:pre-wrap;margin-bottom:var(--space-xs)}
@@ -420,7 +440,7 @@ tbody td:first-child{font:var(--type-label) var(--font-body);color:var(--text)}
 .imgmsg.gone{cursor:default}
 .imgmsg.gone .imeta{border-top:0}
 .chatheld{display:none;flex:1 0 100%;order:-1;align-items:center;gap:var(--space-s);min-width:0}
-.chatheld.on{display:flex}
+.chatheld.on{display:flex;flex-wrap:wrap}
 .chatheld img{flex:none;display:block;width:var(--bar-h);height:var(--bar-h);object-fit:cover;background:var(--inset);border:var(--border-w) solid var(--border-strong);cursor:zoom-in}
 .chatheld .words{flex:1;min-width:0}
 .chatheld .line,.chatheld .note{font:var(--type-caption) var(--font-mono);color:var(--subtle)}

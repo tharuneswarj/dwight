@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -133,6 +134,9 @@ namespace Dwight.UI
       Action onNotes = () => Run($"dwightShowNotes({(CanvasNotes.Shown ? "true" : "false")})");   // the chord or the dock moved it while this was open
       CanvasNotes.ShownChanged += onNotes;
       Closed += (s, e) => CanvasNotes.ShownChanged -= onNotes;
+      Action onModels = () => Application.Instance.AsyncInvoke(() => { try { ShowClaudeModels(); } catch { } });
+      Dwight.ClaudeCode.ClaudeCodeMode.ModelsListed += onModels;
+      Closed += (s, e) => Dwight.ClaudeCode.ClaudeCodeMode.ModelsListed -= onModels;
     }
 
     private void PushInit()
@@ -176,6 +180,8 @@ namespace Dwight.UI
         ["engine"] = Dwight.ClaudeCode.ClaudeCodeMode.Normalise(s.Engine),
         ["ccState"] = CcState(Dwight.ClaudeCode.ClaudeCodeMode.Last.State),
         ["ccSentence"] = Dwight.ClaudeCode.ClaudeCodeMode.Last.Sentence,
+        ["ccModels"] = ClaudeModels(),   // Brief GU: Claude Code's own list
+        ["ccModel"] = s.ClaudeCodeModel ?? "",
         ["ccOwnClaudeMd"] = s.ClaudeCodeUseMyClaudeMd,   // Brief GM
         ["cxState"] = CcState(Dwight.Codex.CodexMode.Last.State),   // Brief GS: the Codex row
         ["cxSentence"] = Dwight.Codex.CodexMode.Last.Sentence,
@@ -288,6 +294,8 @@ namespace Dwight.UI
     {
       var engine = Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine);
       Run($"dwightClaude({Js(engine)},{Js("checking")},{Js("Checking Claude Code…")})");
+      Dwight.ClaudeCode.ClaudeCodeMode.EnsureWired();
+      Dwight.ClaudeCode.ClaudeCodeMode.AskModels();   // Brief GU: asked at every check, so an updated Claude Code's new models show
       Dwight.ClaudeCode.ClaudeCodeMode.CheckAsync().ContinueWith(t =>
       {
         try
@@ -318,6 +326,17 @@ namespace Dwight.UI
     {
       try { ShowCodex(Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine), st); } catch { }
     }
+
+    /// <summary>Brief GU: the models Claude Code last listed, its older ones after the others.</summary>
+    private static JsonArray ClaudeModels()
+    {
+      var arr = new JsonArray();
+      foreach (var m in Dwight.ClaudeCode.ClaudeCodeMode.Models.OrderBy(x => x.Older ? 1 : 0)) arr.Add(new JsonObject { ["id"] = m.Id, ["name"] = m.Name });
+      return arr;
+    }
+
+    private void ShowClaudeModels() =>
+      Run($"dwightClaudeModels({Js(Dwight.ClaudeCode.ClaudeCodeMode.Normalise(DwightSettings.Current.Engine))},{Js(ClaudeModels().ToJsonString())},{Js(DwightSettings.Current.ClaudeCodeModel ?? "")})");
 
     private static JsonArray CodexModels(Dwight.Codex.CodexMode.Status st)
     {
@@ -403,6 +422,7 @@ namespace Dwight.UI
             else Dwight.ClaudeCode.ClaudeCodePool.Shutdown();   // back to the API key: no Claude Code process stays behind
             if (v == Dwight.ClaudeCode.ClaudeCodeMode.CodexEngine) CheckCodex();
             else Dwight.Codex.CodexHub.Shutdown();   // Brief GS: nor a Codex one
+            Dwight.Codex.LocalEngine.RaiseChanged();
             return;
           }
           if (cmd == "cc:check") { CheckClaude(); return; }
@@ -411,7 +431,14 @@ namespace Dwight.UI
           {
             // Brief GS: the next Codex thread asks for it; open Build threads start a new Codex thread with the transcript.
             var v = cmd.Substring(8).Trim();
-            if (v.Length <= 100) { var st = DwightSettings.Current; st.CodexModel = v; st.Save(); }
+            if (v.Length <= 100) { var st = DwightSettings.Current; st.CodexModel = v; st.Save(); Dwight.Codex.LocalEngine.RaiseChanged(); }
+            return;
+          }
+          if (cmd.StartsWith("ccmodel:", StringComparison.Ordinal))
+          {
+            // Brief GU: only a model Claude Code listed, or its default. An open chat starts it at its next message, with the chat so far.
+            var v = cmd.Substring(8).Trim();
+            if (Dwight.ClaudeCode.EngineModels.IsOffered(v, Dwight.ClaudeCode.ClaudeCodeMode.Models)) { var st = DwightSettings.Current; st.ClaudeCodeModel = v; st.Save(); Dwight.Codex.LocalEngine.RaiseChanged(); }
             return;
           }
           if (cmd == "cx:signin")

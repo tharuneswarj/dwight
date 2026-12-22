@@ -10,7 +10,7 @@ namespace Dwight.Codex
   /// Brief GS (GH-free): the Build chat on Run on: Codex, one Codex thread per chat thread on the shared app-server. Codex runs the loop and
   /// calls Dwight's direct tools through the private chat endpoint (<see cref="CodexProtocol.ChatServer"/>). A thread is started again,
   /// with the transcript first, when the process restarted or the model, endpoint or system text changed. The message shape is Claude
-  /// Code's (<see cref="ClaudeCodeChat.Message"/>), so both engines see a turn the same way.
+  /// Code's (<see cref="ClaudeCodeChat.Compose"/>), so both engines see a turn the same way.
   /// </summary>
   internal static class CodexChat
   {
@@ -26,21 +26,22 @@ namespace Dwight.Codex
     private static readonly Dictionary<string, Entry> Threads = new Dictionary<string, Entry>(StringComparer.Ordinal);
 
     public static CodexTurn Ask(string threadKey, string model, string cwd, string system, string mcpUrl, string mcpToken,
-                                List<LlmMessage> history, string facts, Action<string> onTool, CancellationToken cancel,
+                                List<LlmMessage> history, string facts, EngineHooks hooks, CancellationToken cancel,
                                 Func<CancellationToken, CodexHost> host = null)
     {
       var h = (host ?? (c => CodexHub.Get(c)))(cancel);
-      var key = (model ?? "") + "|" + (mcpUrl ?? "") + "|" + (mcpToken ?? "").GetHashCode() + "|" + (system ?? "").GetHashCode();
+      var key = (model ?? "") + "|" + (mcpUrl ?? "") + "|" + (mcpToken ?? "").GetHashCode() + "|" + (system ?? "").GetHashCode() + "|" + (cwd ?? "");
       Entry e;
       lock (Gate) Threads.TryGetValue(threadKey ?? "", out e);
       var fresh = e == null || !ReferenceEquals(e.Host, h) || !h.Alive || e.Key != key;
       if (fresh)
       {
-        e = new Entry { Host = h, Key = key, ThreadId = h.StartThread(model, cwd, system, mcpUrl, mcpToken, cancel) };
+        e = new Entry { Host = h, Key = key, ThreadId = h.StartChatThread(model, cwd, system, mcpUrl, mcpToken, cancel) };
         lock (Gate) Threads[threadKey ?? ""] = e;
       }
-      var text = ClaudeCodeChat.Message(history, e.Consumed, fresh, facts);
-      var turn = h.Ask(e.ThreadId, text, name => { try { onTool?.Invoke(name); } catch { } }, cancel);
+      var message = ClaudeCodeChat.Compose(history, e.Consumed, fresh, facts);
+      e.Consumed = history?.Count ?? 0;   // held by the thread from here, also when the turn is stopped before its reply
+      var turn = h.Ask(e.ThreadId, message, hooks, cancel);
       e.Consumed = (history?.Count ?? 0) + 1;
       if (turn.IsError) throw new LlmException(CodexProtocol.ErrorSentence(turn.Error));
       return turn;

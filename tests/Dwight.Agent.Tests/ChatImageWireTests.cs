@@ -561,7 +561,12 @@ namespace Dwight.Agent.Tests
       wire = wire.Substring(0, wire.IndexOf("private static void OnUserMessage(", StringComparison.Ordinal));
       var chat = wire.IndexOf("wp.SetChat(json);", StringComparison.Ordinal);
       Assert.True(chat >= 0 && chat < wire.IndexOf("RedrawChip(wp, doc, threadId);", StringComparison.Ordinal));
-      Assert.Contains("wp.SetChatHeld(_heldImages.TryGetValue(threadId ?? \"\", out var held) ? ChipJson(held, \"\", ChatModel(doc, threadId)) : null)", ReadDoc("Dwight", "UI", "DwightScaffold.cs"));
+      // Brief GT: the chip also names the files held for the same thread.
+      var redraw = ReadDoc("Dwight", "UI", "DwightScaffold.cs");
+      redraw = redraw.Substring(redraw.IndexOf("private static void RedrawChip(", StringComparison.Ordinal), 700);
+      Assert.Contains("_heldImages.TryGetValue(threadId ?? \"\", out var held)", redraw);
+      Assert.Contains("var files = FilesOf(threadId);", redraw);
+      Assert.Contains("ChipJson(held, \"\", ChatModel(doc, threadId), files) : null)", redraw);
     }
 
     private static int Count(string text, string needle)

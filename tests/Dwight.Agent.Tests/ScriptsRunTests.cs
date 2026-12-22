@@ -93,7 +93,7 @@ namespace Dwight.Agent.Tests
     public void The_panel_says_it_at_the_opening_and_from_both_switches()
     {
       var cs = Panel();
-      Assert.Contains("GreetingHtml() + ChatHeader.OpeningScriptsHtml(ApprovalMode.Normalise(DwightSettings.Current.ApprovalMode), DwightSettings.Current.FullControl)", cs);
+      Assert.Contains("GreetingHtml() + (Dwight.Codex.LocalEngine.On ? \"\" : ChatHeader.OpeningScriptsHtml(ApprovalMode.Normalise(DwightSettings.Current.ApprovalMode), DwightSettings.Current.FullControl)", cs);
       Assert.Contains("if (ChatHeader.ScriptsRunNewly(full, wasMode, full, mode)) AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(ChatHeader.ScriptsRunLine));", cs);
       Assert.Contains("if (ChatHeader.ScriptsRunNewly(was, modeNow, on, modeNow)) AppendPluginHtml(wp, doc, threadId, System.Net.WebUtility.HtmlEncode(ChatHeader.ScriptsRunLine));", cs);
     }

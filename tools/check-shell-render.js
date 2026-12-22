@@ -32,6 +32,14 @@ const fs = require('fs');
 const path = require('path');
 const { JSDOM } = require('jsdom');
 
+// jsdom frees a closed window only when the event loop turns, and the rows below run in one go, so every row's page is held to the end: about 2 GB,
+// which is Node's default limit on CI's Windows runner (22 Dec 2026, PR 395: "JavaScript heap out of memory" once Brief GT's rows were added).
+// Run again in a child with room for it. What the check does is the same either way.
+if (!process.env.DWIGHT_RENDER_CHILD) {
+  const run = require('child_process').spawnSync(process.execPath, ['--max-old-space-size=6144', __filename].concat(process.argv.slice(2)), { stdio: 'inherit', env: Object.assign({}, process.env, { DWIGHT_RENDER_CHILD: '1' }) });
+  process.exit(run.status === null ? 1 : run.status);
+}
+
 const SHELLS = path.join('Dwight', 'Resources');
 const SCRIPT_BLOCK = /<script[^>]*>([\s\S]*?)<\/script>/;
 const ENTRY_POINT = /function\s+(dwight[\w$]*)\s*\(/g;
@@ -142,6 +150,9 @@ const USAGE = (skipped) => J({
   byDocument: [[], [], [UROW('DOC-MONTH')], [UROW('DOC-ALL')]],
   fileLine: 'FILE-LINE', skippedLine: skipped, emptyLine: 'EMPTY-LINE',
 });
+// Brief GT: a permission card and a question card shaped like EngineAsk.ToJson.
+const ASK = (over) => J(Object.assign({ id: '7', kind: 'permission', title: 'ASK-TITLE <b>x</b>', reason: 'ASK-REASON', detail: 'ASK-DETAIL <img src=x>', chat: 'ASK-CHAT' }, over));
+const ASK_Q = () => J({ id: '8', kind: 'question', title: 'ASK-Q', questions: [{ id: 'q1', header: 'H', text: 'Which <b>one</b>?', multi: false, free: true, options: [{ label: 'OPT-A', description: 'A' }, { label: 'OPT-B' }] }] });
 const FIXTURES = {
   'panel-shell.html': [
     ['dwightSetAction', ['Explain'], { changed: true }],
@@ -574,6 +585,24 @@ const FIXTURES = {
     ['dwightChatAppend', ['me', 'look', false, J({ sha: 'abc', meta: '1568 x 1000 px' })], { pre: [['dwightChat', ['[]']]], sel: '.imgmsg[data-img="abc"]', postsExactly: 'chatimg:want:abc' }],
     ['dwightChatImageBytes', ['abc', 'data:image/png;base64,iVBORw0KGgo=', ''], { pre: [['dwightChat', [IMG_THREAD()]]], changed: true, sel: '.imgmsg[data-img="abc"] img' }],
     ['dwightChatImageBytes', ['abc', '', 'image not found'], { pre: [['dwightChat', [IMG_THREAD()]]], changed: true, sel: '.imgmsg.gone', text: [['.imgmsg.gone .imeta', 'image not found']] }],
+    // Brief GT: what Claude Code or Codex asks, as a card at the foot of the thread. Every word is text; a button posts one answer; the answered card leaves one line.
+    ['dwightChatHeader', [HDR({ engine: 'Claude Code' })], { pre: [['dwightChat', ['[]']]], changed: true, absent: '#hdr-approval, #hdr-full', attr: [['#chatattach', 'aria-label', 'Attach files']] }],
+    // Brief GU: the model icon is there on Codex too, because the host now sends that app's own models; the group words are the host's.
+    ['dwightChatHeader', [HDR({ engine: 'Codex' })], { pre: [['dwightChat', ['[]']]], sel: '#hdr-model', absent: '#hdr-approval' }],
+    ['dwightHdrMenu', ['model'], { pre: [['dwightChat', ['[]']], ['dwightChatHeader', [HDR({ engine: 'Codex', model: { text: 'GPT B', title: 'Model: GPT B', choices: [{ id: 'engine:', label: "Codex's default", group: 'Models', on: false }, { id: 'engine:gpt-b', label: 'GPT B', group: 'Older models', on: true }] } })]]],
+      textContains: [['#hdr-menu', 'Older models'], ['#hdr-menu .it.on', 'GPT B']], click: ['#hdr-menu .it.on'], postsExactly: 'hdr:model:engine:gpt-b' }],
+    ['dwightEngineAsk', [ASK()], { pre: [['dwightChat', ['[]']]], changed: true, sel: '#thread > #ask-7.askcard',
+      text: [['.asktitle', 'ASK-TITLE <b>x</b>'], ['.askreason', 'ASK-REASON'], ['.askdetail', 'ASK-DETAIL <img src=x>']], absent: '.askcard b, .askcard img' }],
+    ['dwightEngineAsk', [ASK()], { pre: [['dwightChat', ['[]']]], click: ['.askrow button:nth-child(1)'], postsExactly: 'engask:' + J({ id: '7', choice: 'allow', answers: {} }) }],
+    ['dwightEngineAsk', [ASK()], { pre: [['dwightChat', ['[]']]], click: ['.askrow button:nth-child(2)'], postsExactly: 'engask:' + J({ id: '7', choice: 'chat', answers: {} }) }],
+    ['dwightEngineAsk', [ASK()], { pre: [['dwightChat', ['[]']]], click: ['.askrow button:nth-child(3)'], postsExactly: 'engask:' + J({ id: '7', choice: 'deny', answers: {} }), absent: '.askcard button:not([disabled])' }],
+    // With nothing the app may remember, there is no button that says it will.
+    ['dwightEngineAsk', [ASK({ chat: '' })], { pre: [['dwightChat', ['[]']]], sel: '.askrow button:nth-child(2):last-child' }],
+    ['dwightEngineAsk', [ASK_Q()], { pre: [['dwightChat', ['[]']]], sel: '.askrow button[disabled]', text: [['.asktext', 'Which <b>one</b>?']], absent: '.askq b' }],
+    ['dwightEngineAsk', [ASK_Q()], { pre: [['dwightChat', ['[]']]], click: ['.askopt:nth-of-type(2)', '.askrow button:nth-child(1)'], postsExactly: 'engask:' + J({ id: '8', choice: 'allow', answers: { q1: ['OPT-B'] } }) }],
+    ['dwightEngineAskDone', ['7', 'Allowed: <b>x</b>'], { pre: [['dwightChat', ['[]']], ['dwightEngineAsk', [ASK()]]], changed: true, text: [['.askdone', 'Allowed: <b>x</b>']], absent: '.askcard, .askdone b' }],
+    ['dwightEngineAskDone', ['7', ''], { pre: [['dwightChat', ['[]']], ['dwightEngineAsk', [ASK()]]], absent: '.askcard, .askdone' }],
+    ['dwightChatHeld', [J({ files: [{ name: 'a <b>.pdf', path: 'C:/p' }, { name: 'b.csv' }] })], { pre: [['dwightChat', ['[]']]], changed: true, textContains: [['.heldfiles', 'a <b>.pdf']], absent: '.heldfiles b', click: ['#chatheld-f1'], postsExactly: 'chatimg:unfile:1' }],
     // Paste and drop live in listeners. The over-large and the wrong type answer without reading a byte; words on the clipboard win; a drop off the composer does nothing.
     ['dwightChat', ['[]'], { events: [['#ci', 'paste', { clipboardData: { items: [{ type: 'image/png', kind: 'file', getAsFile: () => ({ size: 20971521, type: 'image/png' }) }] } }]], postsExactly: 'chatimg:big' }],
     ['dwightChat', ['[]'], { events: [['#ci', 'paste', { clipboardData: { items: [{ type: 'image/gif', kind: 'file', getAsFile: () => ({ size: 10, type: 'image/gif' }) }] } }]], postsExactly: 'chatimg:type' }],
@@ -732,11 +761,20 @@ const FIXTURES = {
     ['dwightClaude', ['claudecode', 'ready', 'Signed in as a@example.com'], { sel: '#apikeyblock[hidden]', absent: '#buildkey' }],
     ['dwightClaude', ['claudecode', 'ready', 'S'], { sel: '.railitem[data-g="Model"][hidden]' }],
     ['dwightClaude', ['apikey', 'unknown', ''], { pre: [['dwightClaude', ['claudecode', 'ready', 'S']]], sel: '#apikeyslot #apikeyblock:not([hidden])', absent: '.railitem[data-g="Model"][hidden]' }],
+    // Brief GT: on Claude Code and Codex the Build page drops what only the API key chat has, and says whose permissions count.
+    ['dwightClaude', ['claudecode', 'ready', 'S'], { sel: '[data-pane="Build"] [data-apionly][hidden] #websearch', absent: '[data-pane="Build"] [data-apionly]:not([hidden])', textContains: [['#buildengine', 'your own Claude Code']] }],
+    ['dwightCodex', ['codex', 'ready', 'S'], { pre: [['dwightClaude', ['codex', 'unknown', '']]], absent: '#buildengine[hidden]', textContains: [['#buildengine', 'is set in Codex']] }],
+    ['dwightClaude', ['apikey', 'unknown', ''], { pre: [['dwightClaude', ['claudecode', 'ready', 'S']]], sel: '#buildengine[hidden]', absent: '[data-pane="Build"] [data-apionly][hidden]' }],
+    ['dwightSearch', ['web search'], { pre: [['dwightClaude', ['claudecode', 'ready', 'S']]], textContains: [['#searchlist', 'No setting matches']] }],
     ['dwightOpenKey', [], { pre: [['dwightClaude', ['apikey', 'ready', 'S']]], sel: '.railitem.on[data-g="Connection"]' }],
     // Brief GS: Run on Codex shows the Codex row and its model pick from Codex's own list; no key block, no Model page; a pick posts it.
     ['dwightCodex', ['codex', 'ready', 'Signed in to ChatGPT (Plus) as a@example.com', J([{ id: 'gpt-b', name: 'GPT B' }]), ''], { pre: [['dwightClaude', ['codex', 'unknown', '']]],
       sel: '#apikeyblock[hidden]', absent: '#cxfield[hidden]', text: [['#cxst', 'Signed in to ChatGPT (Plus) as a@example.com']] }],
     ['dwightCodex', ['codex', 'ready', 'S', J([{ id: 'gpt-b', name: 'GPT B' }]), ''], { absent: '#cxmodelfield[hidden]', sel: '#ccfield[hidden]' }],
+    // Brief GU: Claude Code's own list, shown only on Claude Code and only once there is one.
+    ['dwightClaudeModels', ['claudecode', J([{ id: 'opus', name: 'Opus 5.6' }]), 'opus'], { pre: [['dwightClaude', ['claudecode', 'ready', 'S']]], absent: '#ccmodelfield[hidden]', textContains: [['#ccmodel', 'Opus 5.6']] }],
+    ['dwightClaudeModels', ['claudecode', '[]', ''], { pre: [['dwightClaude', ['claudecode', 'ready', 'S']]], sel: '#ccmodelfield[hidden]' }],
+    ['dwightClaudeModels', ['codex', J([{ id: 'opus', name: 'Opus 5.6' }]), ''], { sel: '#ccmodelfield[hidden]' }],
     ['dwightCodex', ['codex', 'signedout', 'Codex is installed but not signed in.'], { absent: '#cxsignin[hidden]', click: ['#cxsignin'], postsExactly: 'cx:signin' }],
     ['dwightCodex', ['claudecode', 'unknown', ''], { sel: '#cxfield[hidden]' }],
     ['dwightCodex', ['codex', 'ready', '<b>x</b>'], { text: [['#cxst', '<b>x</b>']], absent: '#cxst b' }],
