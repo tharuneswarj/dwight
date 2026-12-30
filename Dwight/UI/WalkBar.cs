@@ -52,7 +52,7 @@ namespace Dwight.UI
       Resizable = false;
       BackgroundColor = Brand.Surface;
 
-      _web = new WebView { BrowserContextMenuEnabled = false };
+      _web = WebViewSupport.NewWebView();
       WebViewSupport.HardenNavigation(_web);
       _web.DocumentLoaded += (s, e) => { _loaded = true; foreach (var js in _pending) Exec(js); _pending.Clear(); };
       WebViewSupport.OnMessage(_web, Handle);

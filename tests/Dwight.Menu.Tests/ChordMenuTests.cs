@@ -68,6 +68,16 @@ namespace Dwight.Menu.Tests
       }
     }
 
+    /// <summary>Without WebView2 the chord passes no door for Step by step and Learn, and a row that could not do what it says is not drawn.</summary>
+    [Fact]
+    public void A_mode_with_no_door_has_no_row()
+    {
+      var doors = new Record().Doors();
+      doors.ExplainWalk = doors.ExplainLearn = null;
+      using (var menu = ChordMenu.Build(3, true, false, doors))
+        Assert.Equal(new[] { "Detailed", "Short" }, Rows(Top(menu, DwightVerbs.Explain).DropDownItems));
+    }
+
     public static IEnumerable<object[]> States() =>
       from sel in new[] { 0, 1, 2 } from shown in new[] { true, false } select new object[] { sel, shown };
 

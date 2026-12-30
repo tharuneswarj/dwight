@@ -14,7 +14,7 @@ namespace Dwight.UI
   /// <see cref="IResultPanel"/> the actions drive; falls back to the Eto popup (ADR-045) via <see cref="ResultSurface"/> when there is no host
   /// or no WebView2.
   /// </summary>
-  internal sealed class WebPanel : IResultPanel
+  internal sealed class WebPanel : ISimplifyPanel
   {
     // WP-2.1's DisableHtml() pipeline now lives in ModelMarkdown - one definition shared with the chat
     // append (WP-3 Stage 0), which is the second place model text reaches this shell.
@@ -59,7 +59,7 @@ namespace Dwight.UI
         throw new InvalidOperationException("WebView2 runtime is not available");
 
       WebViewSupport.ForceWebView2();
-      _web = new WebView { BrowserContextMenuEnabled = false };
+      _web = WebViewSupport.NewWebView();
       WebViewSupport.HardenNavigation(_web);   // WP-2.2: block external navigation, links open in the browser
       _web.DocumentLoaded += OnLoaded;
       WebViewSupport.OnMessage(_web, Handle);
@@ -538,26 +538,26 @@ namespace Dwight.UI
 
     /// <summary>WP-2: the Simplify mode chooser (a card per mode); picking one posts "simplify:&lt;id&gt;" back to
     /// <see cref="OnSimplifyMode"/>, which the action runs on the bound selection.</summary>
-    public Action<string> OnSimplifyMode;
+    public Action<string> OnSimplifyMode { get; set; }
     public void SetSimplifyChooser(string modesJson) => Run($"dwightSimplifyChooser({Js(modesJson)})");
     /// <summary>WP-2: the better-logic preview (Stage 6: a checkbox per change). "Apply selected" posts
     /// "simplifyapply:&lt;csv of ticked indices&gt;" back to <see cref="OnSimplifyApplySelected"/>; Dismiss is always live.</summary>
     public void SetSimplifyPreview(string previewJson) { _simplifyPreview = previewJson; Run($"dwightSimplifyPreview({Js(previewJson)})"); }
     /// <summary>WP-2 Stage 6: the user ticked a subset of changes and pressed Apply selected - the indices to apply.</summary>
-    public Action<int[]> OnSimplifyApplySelected;
+    public Action<int[]> OnSimplifyApplySelected { get; set; }
     /// <summary>WP-4: the to-script preview - the CONSENT surface. It shows the COMPLETE source (this is the first
     /// Dwight output that EXECUTES on the user's machine, so they read all of it before it runs), the
     /// plugin-computed param spec, and the two accept choices. Picking one posts "toscript:replace" or
     /// "toscript:alongside"; BOTH verify the script beside the originals before anything is replaced.</summary>
     public void SetToScriptPreview(string json) => Run($"dwightToScriptPreview({Js(json)})");
     /// <summary>WP-4: the user's accept choice - "replace" or "alongside".</summary>
-    public Action<string> OnToScript;
+    public Action<string> OnToScript { get; set; }
     /// <summary>RR8 #21: click-to-locate - the user clicked a change item (preview or applied) to highlight exactly
     /// its components on the canvas. The int is the change index.</summary>
-    public Action<int> OnLocate;
+    public Action<int> OnLocate { get; set; }
     /// <summary>WP-5: the Retry control on a failed / stopped panel - re-runs the same action on the same bound
     /// guids (set from <see cref="Dwight.DwightSession.Context.Rerun"/>, so it survives a changed selection).</summary>
-    public Action OnRetry;
+    public Action OnRetry { get; set; }
 
     private Action _largeRunContinue, _largeRunCancel;
 
@@ -578,9 +578,9 @@ namespace Dwight.UI
       answer?.Invoke();
     }
     /// <summary>RR8 #17: the applied panel's in-panel Undo control.</summary>
-    public Action OnUndo;
+    public Action OnUndo { get; set; }
     /// <summary>RR12 #25: the header "take me to the selection on canvas" - frame + glow the whole affected set.</summary>
-    public Action OnGotoSelection;
+    public Action OnGotoSelection { get; set; }
     /// <summary>RR8 #17: the itemized applied "done" list (change items + skips + honest summary + advisory + the
     /// Undo/Re-apply controls) - replaces the bare count outcome for a successful apply.</summary>
     public void SetSimplifyApplied(string json) { _simplifyApplied = json; Run($"dwightSimplifyApplied({Js(json)})"); }
@@ -751,7 +751,7 @@ namespace Dwight.UI
     /// <summary>WP-1 RR1 #4: the dock-reopen "Restore this arrangement" button (set by the Reorganise render when
     /// the arrangement is no longer in place). Routed via the state-card action button, like the reorganise-whole
     /// confirm.</summary>
-    public Action OnRestore;
+    public Action OnRestore { get; set; }
 
     private static List<List<Guid>> ParseSteps(string stepsJson)
     {

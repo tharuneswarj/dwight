@@ -52,7 +52,7 @@ namespace Dwight.UI
             };
           }
           if (wv.CoreWebView2 != null) Hook(wv.CoreWebView2);
-          else wv.CoreWebView2InitializationCompleted += (s, e) => { if (e.IsSuccess && wv.CoreWebView2 != null) Hook(wv.CoreWebView2); };
+          else wv.CoreWebView2InitializationCompleted += (s, e) => { if (e.IsSuccess && wv.CoreWebView2 != null) Hook(wv.CoreWebView2); else if (!e.IsSuccess) MarkFailed(e.InitializationException); };
         }
       }
       catch (Exception ex) { Rhino.RhinoApp.WriteLine($"Dwight: could not listen to the panel's messages ({ex.GetType().Name}); the title transport carries them."); }
@@ -68,9 +68,7 @@ namespace Dwight.UI
     /// <summary>Rhino 7 spike. Rhino 7's Eto.Wpf 2.7 contains WebView2Handler, built against the WebView2 SDK 1.0.1020.30,
     /// but Rhino 7 ships neither that SDK nor its native loader. Dwight carries both: the managed assemblies are embedded
     /// (Costura answers the load), and this preloads the native WebView2Loader.dll from beside Dwight.gha, because
-    /// Windows would otherwise search Rhino's own folder for it. It also gives WebView2 a writable user-data folder:
-    /// left alone it uses a folder beside Rhino.exe, which is not writable, and that is the crash McNeel logged as
-    /// RH-76083 for a plug-in that shipped the WebView2 assemblies. An existing WEBVIEW2_USER_DATA_FOLDER is respected.</summary>
+    /// Windows would otherwise search Rhino's own folder for it. The user-data folder is <see cref="NewWebView"/>'s.</summary>
     private static bool _prepared;
     private static void PrepareRhino7WebView2()
     {
@@ -78,12 +76,6 @@ namespace Dwight.UI
       _prepared = true;
       try
       {
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER")))
-        {
-          var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dwight", "WebView2");
-          Directory.CreateDirectory(data);
-          Environment.SetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER", data);
-        }
         var here = Path.GetDirectoryName(typeof(WebViewSupport).Assembly.Location) ?? "";
         var loader = Path.Combine(here, "WebView2Loader.dll");
         if (!File.Exists(loader)) { Rhino.RhinoApp.WriteLine("Dwight: WebView2Loader.dll is missing beside Dwight.gha; panels will use the fallback."); return; }
@@ -93,6 +85,34 @@ namespace Dwight.UI
       catch (Exception ex) { Rhino.RhinoApp.WriteLine($"Dwight: WebView2 preparation failed - {ex.GetType().Name}: {ex.Message}"); }
     }
 #endif
+
+    /// <summary>Every Dwight page's view. In Rhino 7 it also gives WebView2 a writable user-data folder: left alone it uses a folder beside
+    /// Rhino.exe, which is not writable, and that is the crash McNeel logged as RH-76083 for a plug-in that shipped the WebView2 assemblies.
+    /// Eto starts the browser inside the WebView constructor and offers no folder of its own, so the variable is the only way in; it is set
+    /// for that call alone. Left on the process it overrode the folder every other plug-in asked for: Raven's panel kept its data in ours beside
+    /// Dwight (measured 30 December). An existing WEBVIEW2_USER_DATA_FOLDER is respected.</summary>
+    public static WebView NewWebView()
+    {
+#if NETFRAMEWORK
+      const string key = "WEBVIEW2_USER_DATA_FOLDER";
+      var ours = false;
+      try
+      {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(key)))
+        {
+          var data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Dwight", "WebView2");
+          Directory.CreateDirectory(data);
+          Environment.SetEnvironmentVariable(key, data);
+          ours = true;
+        }
+      }
+      catch (Exception ex) { Rhino.RhinoApp.WriteLine($"Dwight: no folder for WebView2's data - {ex.GetType().Name}: {ex.Message}"); }
+      try { return new WebView { BrowserContextMenuEnabled = false }; }
+      finally { if (ours) Environment.SetEnvironmentVariable(key, null); }
+#else
+      return new WebView { BrowserContextMenuEnabled = false };
+#endif
+    }
 
     /// <summary>WP-2.2: lock the WebView down to its loaded shell. The shell is loaded via <c>LoadHtml</c>
     /// (an about:/data: origin, allowed); any REAL navigation - a clicked auto-link in model output, say - is
@@ -121,6 +141,39 @@ namespace Dwight.UI
     /// fallback. Probed by reflection through the Rhino-shipped SDK so there is no compile-time dependency;
     /// cached. Conservative: only a definitive "absent" returns false - an unexpected SDK shape lets WebView try.</summary>
     private static bool? _available;
+
+    /// <summary>Why WebView2 was judged unavailable, for the command line; null while it is available or gave no reason.</summary>
+    internal static string Reason { get; private set; }
+
+    /// <summary>WebView2 failed after the probe passed: the control could not start its browser. Raised once, so the dock can give way to its Eto twin.</summary>
+    internal static event Action Failed;
+
+    internal static void MarkFailed(Exception ex)
+    {
+      if (_available == false) return;
+      _available = false;
+      Reason = ex == null ? "it did not start" : $"{ex.GetType().Name}: {ex.Message}";
+      Rhino.RhinoApp.WriteLine($"Dwight: WebView2 could not start - {Reason} ({LoadedSdk()}). Dwight uses its simple windows for this session.");
+      try { Failed?.Invoke(); } catch { }
+    }
+
+    /// <summary>Which WebView2 SDK is loaded and from where: in Rhino 7 it may be another plug-in's.</summary>
+    private static string LoadedSdk()
+    {
+      try
+      {
+        foreach (var a in AppDomain.CurrentDomain.GetAssemblies())
+        {
+          var n = a.GetName();
+          if (n.Name != "Microsoft.Web.WebView2.Core") continue;
+          string from = null;
+          try { from = a.Location; } catch { }
+          return $"WebView2 SDK {n.Version} from {(string.IsNullOrEmpty(from) ? "inside a plug-in" : from)}";
+        }
+      }
+      catch { }
+      return "no WebView2 SDK loaded";
+    }
     public static bool IsWebView2Available()
     {
       if (_available.HasValue) return _available.Value;
@@ -134,7 +187,10 @@ namespace Dwight.UI
         if (t == null) ok = false;                                   // SDK not loaded -> definitely unavailable
         else
         {
-          var m = t.GetMethod("GetAvailableBrowserVersionString");
+          // The one-string overload by its signature. WebView2 SDK 1.0.2365.46 added a second overload, and Rhino 7 runs every plug-in in
+          // one AppDomain: when another plug-in had loaded a newer SDK first, the lookup by name alone threw AmbiguousMatchException, which
+          // read as "no runtime" on a machine that has it (Tom's Rhino 7, 30 December).
+          var m = t.GetMethod("GetAvailableBrowserVersionString", new[] { typeof(string) });
           if (m == null) ok = true;                                  // unexpected SDK shape - don't block; let it try
           else
           {
@@ -145,11 +201,13 @@ namespace Dwight.UI
       }
       catch (Exception ex)   // GetAvailableBrowserVersionString throws when the runtime is not installed
       {
-        Rhino.RhinoApp.WriteLine($"Dwight: WebView2 runtime probe reports unavailable - {ex.GetType().Name}: {ex.Message}");
+        var why = (ex as TargetInvocationException)?.InnerException ?? ex;   // the reflection wrapper says nothing; the cause is inside it
+        Reason = $"{why.GetType().Name}: {why.Message}";
+        Rhino.RhinoApp.WriteLine($"Dwight: WebView2 runtime probe reports unavailable - {Reason} ({LoadedSdk()})");
         ok = false;
       }
       _available = ok;
-      if (!ok) Rhino.RhinoApp.WriteLine("Dwight: WebView2 not available -> results use the Eto fallback and the Dwight window will not appear.");
+      if (!ok) Rhino.RhinoApp.WriteLine("Dwight: WebView2 not available -> Dwight uses its simple windows: the chip and its menu, results, notes and Settings. The Build chat needs WebView2.");
       return ok;
     }
 
@@ -189,5 +247,24 @@ namespace Dwight.UI
     void SetFaults(string faultsJson);                 // Diagnose: {"lead":..,"faults":[{title,cls,role,cause,fix,guid}]}
     void SetChat(string messagesJson);                 // Scaffold thread: [{who,html}]
     void AppendChat(string who, string html);          // Scaffold: append one message
+  }
+
+  /// <summary>What Simplify draws and is answered through. The full panel and the plain window both implement it, so the checks before a change is applied
+  /// (<c>LlmActions.ApplySelected</c>, <c>ApplyToScript</c> and what they call) are one piece of code whichever window the person clicked in.</summary>
+  internal interface ISimplifyPanel : IResultPanel
+  {
+    Action<string> OnSimplifyMode { get; set; }          // the mode's id
+    Action<int[]> OnSimplifyApplySelected { get; set; }  // the ticked changes
+    Action<string> OnToScript { get; set; }              // replace | alongside
+    Action<int> OnLocate { get; set; }
+    Action OnGotoSelection { get; set; }
+    Action OnRetry { get; set; }
+    Action OnUndo { get; set; }
+    Action OnRestore { get; set; }
+    void SetSimplifyChooser(string modesJson);
+    void SetSimplifyPreview(string previewJson);
+    void SetToScriptPreview(string json);
+    void SetSimplifyApplied(string json);
+    void SetSimplifyOutcome(string kind, string title, string message, string statusText, string adviceJson, string retryLabel = null);
   }
 }

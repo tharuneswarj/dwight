@@ -434,7 +434,7 @@ namespace Dwight.Session.Tests
     public void A_page_is_not_a_window_and_keeps_what_the_session_harness_and_gate_tools_reach()
     {
       var p = Panel;
-      Assert.Contains("internal sealed class WebPanel : IResultPanel", p);
+      Assert.Contains("internal sealed class WebPanel : ISimplifyPanel", p);
       Assert.DoesNotContain(": Form", p);
       foreach (var name in new[] { "private readonly WebView _web;", "private static WebPanel _current;", "public Action<string> OnConsent;", "public event EventHandler<EventArgs> Closed;",
                                    "public void Close()", "public static void CloseCurrent()" })
@@ -452,7 +452,7 @@ namespace Dwight.Session.Tests
     [Fact]
     public void A_page_has_its_own_new_view_so_an_old_documents_message_cannot_land_on_a_new_owner()
     {
-      Assert.Contains("_web = new WebView { BrowserContextMenuEnabled = false };", Panel);
+      Assert.Contains("_web = WebViewSupport.NewWebView();", Panel);
       Assert.Contains("WebViewSupport.OnMessage(_web, Handle);", Panel);   // Rhino 7 spike: Eto's MessageReceived on net7, CoreWebView2 on net48
       Assert.Contains("if (string.IsNullOrEmpty(cmd) || _closed) return;", Panel);
     }
@@ -463,6 +463,160 @@ namespace Dwight.Session.Tests
       Assert.Contains("if (host == null) throw new InvalidOperationException(", Panel);
       Assert.Contains("return ResultPopup.ShowThinking(title);", Source("Dwight", "UI", "ResultSurface.cs"));
       Assert.Contains("ArmLoadWatchdog();", Panel);
+    }
+
+    /// <summary>Tom's Rhino 7 (30 December): WebView2 SDK 1.0.2365.46 added a second GetAvailableBrowserVersionString, so asking by name alone threw
+    /// AmbiguousMatchException once another plug-in had loaded a newer SDK, and a machine with the runtime was judged to have none.</summary>
+    [Fact]
+    public void The_webview_probe_names_the_overload_it_calls()
+    {
+      var support = Source("Dwight", "UI", "WebViewSupport.cs");
+      Assert.Contains("t.GetMethod(\"GetAvailableBrowserVersionString\", new[] { typeof(string) })", support);
+      Assert.DoesNotContain("t.GetMethod(\"GetAvailableBrowserVersionString\")", support);
+      Assert.Contains("else if (!e.IsSuccess) MarkFailed(e.InitializationException);", support);
+    }
+
+    /// <summary>Rhino 7 is one process for every plug-in: a data folder left in the environment became Raven's too (30 December). It is set for the one
+    /// constructor call and taken out again, so every Dwight view is made through the helper.</summary>
+    [Fact]
+    public void Dwights_WebView2_data_folder_is_not_left_on_the_process()
+    {
+      var support = Source("Dwight", "UI", "WebViewSupport.cs");
+      Assert.Contains("finally { if (ours) Environment.SetEnvironmentVariable(key, null); }", support);
+      Assert.DoesNotContain("SetEnvironmentVariable(\"WEBVIEW2_USER_DATA_FOLDER\"", support);
+      foreach (var file in new[] { "DwightDock.cs", "DwightFeedbackPanel.cs", "DwightNotePanel.cs", "DwightSettingsPanel.cs", "FirstRunTour.cs", "WalkBar.cs", "WebPanel.cs" })
+      {
+        Assert.Contains("_web = WebViewSupport.NewWebView();", Source("Dwight", "UI", file));
+        Assert.DoesNotContain("new WebView {", Source("Dwight", "UI", file));
+      }
+    }
+
+    [Fact]
+    public void Without_WebView2_the_dock_the_note_and_Settings_have_an_Eto_twin()
+    {
+      Assert.Contains("EtoChip.Attach();", Dock);
+      Assert.Contains("WebViewSupport.Failed += OnWebViewFailed;", Dock);
+      Assert.Contains("EtoNoteDialog.Run(doc, noteId, anchor, point);", Source("Dwight", "UI", "DwightNotePanel.cs"));
+      Assert.Contains("DwightCanvasPopup.ShowMenu(", Source("Dwight", "UI", "EtoChip.cs"));
+      var settings = Source("Dwight", "UI", "SettingsDialog.cs");
+      Assert.Contains("Row(\"Run on\", _engine)", settings);
+      Assert.Contains("Dwight.Mcp.McpHost.SetMode(on)", settings);
+      // Seen in Rhino 7 on 30 December: the page was as wide as its longest Usage line, so Settings opened scrolled sideways with every label cut,
+      // and both windows opened at Windows' default spot instead of on Grasshopper's screen.
+      Assert.Contains("Width = DialogWidth - ScrollBarRoom", settings);
+      Assert.Contains("HeightThatFits()", settings);
+      Assert.Contains("control.ToolTip = Wrapped(tip)", settings);
+      foreach (var file in new[] { "SettingsDialog.cs", "EtoNoteDialog.cs" })
+        Assert.Contains("WindowPlacer.PlaceCentred(this,", Source("Dwight", "UI", file));
+      Assert.Matches("popup\\.Show\\(\\);[\\s\\S]*?Place\\(popup, place\\);", Source("Dwight", "UI", "ResultPopup.cs"));   // after Show: it has no size before
+    }
+
+    /// <summary>30 December, Rhino 7 without WebView2: Reorganise asked its first question in the plain window, which drew no buttons, so it could not go on.
+    /// Every command a state button can carry is taken from the calls themselves, so a new one without a door here fails.</summary>
+    [Fact]
+    public void The_plain_window_draws_a_states_buttons_and_has_a_door_for_every_command()
+    {
+      var popup = Source("Dwight", "UI", "ResultPopup.cs");
+      Assert.Contains("Offer(actionLabel, actionCmd, actionLabel2, actionCmd2);", popup);
+      Assert.Contains("new TableRow(_choices)", popup);
+      var choose = Regex.Match(popup, "private void Choose\\(string what\\).*?\\n    \\}", RegexOptions.Singleline).Value;
+      var doors = Regex.Matches(choose, "what == \"([a-z-]+)\"").Cast<Match>().Select(m => m.Groups[1].Value).ToHashSet();
+      var sent = Regex.Matches(Source("Dwight", "LlmActions.cs"), "ShowState\\((?:[^;]|;(?!\\s*\\n))*?\\);", RegexOptions.Singleline).Cast<Match>()
+        .SelectMany(m => Regex.Matches(m.Value, "\"(settings|addkey|retry|reorganise-[a-z]+|restore-[a-z]+)\"").Cast<Match>()).Select(m => m.Groups[1].Value).ToHashSet();
+      Assert.Contains("reorganise-tidy", sent);
+      Assert.Contains("reorganise-plain", sent);
+      Assert.Contains("reorganise-whole", sent);
+      Assert.Contains("settings", sent);
+      sent.Remove("restore-arrangement");   // offered only on a reopen from History, which needs WebView2
+      Assert.Empty(sent.Except(doors));
+      Assert.Contains("retry", doors);
+      Assert.Contains("if (p is ISimplifyPanel w) w.OnRetry =", Source("Dwight", "DwightSession.cs"));
+      Assert.InRange(choose.IndexOf("DwightSession.Occupied", StringComparison.Ordinal), 0, choose.LastIndexOf("Close();", StringComparison.Ordinal));   // busy: the question stays
+    }
+
+    [Fact]
+    public void Without_WebView2_only_the_Build_chat_is_missing_and_it_leads_somewhere()
+    {
+      var popup = Source("Dwight", "UI", "ResultPopup.cs");
+      Assert.Contains("Explain, Diagnose, Reorganise and Simplify work without it.", popup);
+      Assert.Contains("\"Open Settings\", \"settings\", \"Get WebView2\", \"webview2\"", popup);
+      Assert.Contains("what == \"webview2\"", popup);
+      Assert.Contains("The Build chat needs WebView2.", Source("Dwight", "UI", "WebViewSupport.cs"));
+      Assert.Contains("Step by step, Learn, the Build chat, History and the tour need WebView2.", Source("docs", "public", "changelog.md"));
+      foreach (var file in new[] { "Dwight/LlmActions.cs", "Dwight/UI/ResultPopup.cs", "Dwight/UI/WebViewSupport.cs", "docs/public/changelog.md" })
+        Assert.DoesNotMatch("Simplify(, the Build chat, History and the tour)? needs? (Microsoft )?WebView2", Source(file.Split('/')));
+    }
+
+    /// <summary>30 December: closing the window left the run going with nothing on the screen to stop it by, for up to ten minutes.</summary>
+    [Fact]
+    public void The_plain_window_can_stop_its_run_and_takes_it_along_when_it_closes()
+    {
+      var popup = Source("Dwight", "UI", "ResultPopup.cs");
+      var letGo = Regex.Match(popup, "private void LetGo\\(\\).*?\\n    \\}", RegexOptions.Singleline).Value;
+      Assert.Contains("if (ReferenceEquals(DwightSession.RunningPanel, this)) DwightSession.Stop();", letGo);   // its own run only
+      Assert.Contains("CanvasGlow.ClearIfOwner(this);", letGo);
+      Assert.Contains("Closed += (s, e) => LetGo();", popup);
+      Assert.Contains("if (!_closed) action();", popup);
+      Assert.Contains("new PillButton(\"Stop\")", popup);
+      Assert.Contains("try { plain?.Close(); } catch { }", Source("Dwight", "DwightSession.cs"));
+      Assert.DoesNotContain("CanvasGlow.Show(ctx.Guids, false, popup as WebPanel)", Source("Dwight", "LlmActions.cs"));   // a glow with no owner outlives its window
+    }
+
+    [Fact]
+    public void The_plain_windows_move_size_and_come_up_in_front()
+    {
+      var popup = Source("Dwight", "UI", "ResultPopup.cs");
+      Assert.Contains("NativeWindowEffects.MoveBy(this, titleContent);", popup);
+      Assert.Contains("NativeWindowEffects.SizeBy(this, corner, new Size(380, 260));", popup);
+      var move = Regex.Match(Source("Dwight", "UI", "NativeWindowEffects.cs"), "public static void MoveBy.*?\\n    };", RegexOptions.Singleline).Value;
+      Assert.Contains("SC_MOVE_BY_CAPTION", move);
+      Assert.Matches("SC_MOVE_BY_CAPTION, IntPtr\\.Zero\\);\\s+Application\\.Instance\\.AsyncInvoke\\(\\(\\) => \\{ try \\{ ReleaseCapture", move);   // or the title bar keeps the mouse, and every button is dead
+      Assert.Contains("NativeWindowEffects.HandBack(this);", popup);   // or closing it brings another program up over Rhino
+      Assert.Contains("popup.Topmost = _open.Any(p => p._pinned);", popup);
+      Assert.Contains("_place = Bounds;", popup);   // the next question opens where the last one stood
+      Assert.Contains("_scroll.MouseWheel +=", popup);
+      Assert.Contains("NativeWindowEffects.MoveBy(this, content);", Source("Dwight", "UI", "SettingsDialog.cs"));
+    }
+
+    /// <summary>It offered Anthropic alone, and two model lists nothing read, so a person on another provider could neither choose it nor give its key.</summary>
+    [Fact]
+    public void The_plain_Settings_choose_what_the_runs_read()
+    {
+      var settings = Source("Dwight", "UI", "SettingsDialog.cs");
+      Assert.Contains("foreach (var p in DwightConfig.Providers) _provider.Items.Add(", settings);
+      Assert.Contains("s.Provider = ChosenProvider;", settings);
+      Assert.Contains("s.Posture =", settings);
+      Assert.Contains("s.OverrideModelId = ChosenModel;", settings);
+      Assert.Contains("DwightConfig.ModelsForProvider(ChosenProvider)", settings);
+      Assert.Contains("ApiKeyDialog.Run(target, DwightConfig.ProviderLabel(ChosenProvider))", settings);
+      Assert.DoesNotContain("AnthropicTarget", settings);
+      Assert.DoesNotContain("ExplainModelId", settings);
+      Assert.DoesNotContain("CredentialStore.Load", settings);
+    }
+
+    [Fact]
+    public void A_failed_Diagnose_or_Reorganise_offers_Retry()
+    {
+      var actions = Source("Dwight", "LlmActions.cs");
+      Assert.Contains("DwightSession.Failed(ctx, \"error\", \"Diagnose hit a problem\", res.Error);", actions);
+      Assert.Contains("DwightSession.Failed(ctx, \"error\", \"Dwight hit a problem\", ex.Message);", actions);
+      Assert.Contains("DwightSession.Failed(ctx, \"error\", \"Reorganise hit a problem\", ex.Message);", actions);
+    }
+
+    [Fact]
+    public void Step_by_step_and_Learn_are_not_on_a_menu_that_cannot_run_them()
+    {
+      var chord = Source("Dwight", "DwightCanvasPopup.cs");
+      Assert.Contains("WalkAvailable => Dwight.UI.WebViewSupport.IsWebView2Available();", chord);
+      Assert.Contains("ExplainWalk = !WalkAvailable ? null", chord);
+      Assert.Contains("ExplainLearn = !WalkAvailable ? null", chord);
+      Assert.Contains("DwightCanvasPopup.WalkAvailable && DwightActions.CurrentSelection().Count >= 2;", Source("Dwight", "DwightTopBarMenu.cs"));
+    }
+
+    [Fact]
+    public void The_plain_text_view_keeps_its_line_breaks()
+    {
+      Assert.Contains(".Split('\\n'))", Regex.Match(Source("Dwight", "UI", "Drawing", "DocumentView.cs"), "private float SafePlainLayout.*?\\n    \\}", RegexOptions.Singleline).Value);
     }
 
     [Fact]
@@ -550,7 +704,7 @@ namespace Dwight.Session.Tests
     public void A_verbs_in_panel_undo_is_refused_during_a_run()
     {
       var verbs = Source("Dwight", "LlmActions.cs");
-      foreach (var head in new[] { "private static void UndoApplied(WebPanel w, SimplifyApplyState st)", "private static void UndoToScript(WebPanel w, ToScriptApplyState st)" })
+      foreach (var head in new[] { "private static void UndoApplied(ISimplifyPanel w, SimplifyApplyState st)", "private static void UndoToScript(ISimplifyPanel w, ToScriptApplyState st)" })
       {
         var at = verbs.IndexOf(head, StringComparison.Ordinal);
         Assert.True(at > 0, head);

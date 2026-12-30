@@ -99,6 +99,7 @@ namespace Dwight.Agent.Tests
       Assert.Equal((64, 64), (BigEndian(16), BigEndian(20)));   // IHDR's width and height
 
       Assert.Contains("Copy-Item (Join-Path $PSScriptRoot 'icon.png') $dist", Repo("packaging", "build-yak.ps1"));
+      Assert.Contains("'-rh9_0-win.yak'", Repo("packaging", "build-yak.ps1"));   // a release has a package for each of Rhino 7, 8 and 9
     }
 
     [Fact]

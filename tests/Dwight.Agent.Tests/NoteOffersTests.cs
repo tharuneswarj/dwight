@@ -189,7 +189,7 @@ namespace Dwight.Agent.Tests
       Assert.Contains("(popup as WebPanel)?.OfferNote(cause, causeAnchor, NoteOfferText.PinTheCause);", actions);
       Assert.Contains("w.OfferNote(NoteOfferText.Reorganise(summary), FirstStanding(arrange.Doc, arrange.GuidToCluster?.Keys), NoteOfferText.PinWhatChanged);", actions);
       Assert.Contains("wp.OfferNote(NoteOfferText.Reorganise(outcome.Summary), FirstStanding(st.Doc, st.GuidToCluster?.Keys), NoteOfferText.PinWhatChanged);", actions);
-      Assert.Contains("if (inPlace) w.OfferNote(NoteOfferText.Simplify(applied), FirstStanding(st?.Doc, st?.Rc?.IdToGuid?.Values), NoteOfferText.PinWhatChanged);", actions);
+      Assert.Contains("if (inPlace) (w as WebPanel)?.OfferNote(NoteOfferText.Simplify(applied), FirstStanding(st?.Doc, st?.Rc?.IdToGuid?.Values), NoteOfferText.PinWhatChanged);", actions);
 
       var offer = Between(Repo("Dwight", "UI", "WebPanel.cs"), "internal void OfferNote(string text, Guid? anchor, string title)", "\"Pin as a note\" on a step");
       Assert.Contains("if (string.IsNullOrWhiteSpace(text)) return;", offer);

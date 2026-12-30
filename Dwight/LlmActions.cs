@@ -65,7 +65,8 @@ namespace Dwight
       var ctx = DwightSession.Begin("Explain", guids);
       if (ctx == null) { DwightToast.Show(DwightSession.BusyLine); return; }
       var popup = ctx.Panel;
-      if ((mode == ExplainModes.Walk || mode == ExplainModes.Learn) && !(popup is WebPanel)) mode = ExplainModes.Detailed;   // the bar needs WebView2; the Eto fallback still gets an answer
+      if ((mode == ExplainModes.Walk || mode == ExplainModes.Learn) && !(popup is WebPanel))   // the menus hide both without WebView2; reached any other way, it says what it does instead
+      { DwightToast.Show("Step by step and Learn need WebView2, so this is the detailed answer"); mode = ExplainModes.Detailed; }
       var modeLabel = ExplainModes.Label(mode);   // "learn" is set just below, once it is known to be one
       ctx.CostAnswered = costAnswered;
       ctx.Rerun = () => ExplainOn(guids, mode, ctx.CostAnswered);   // a Retry of a Learn run is a Learn run
@@ -312,7 +313,7 @@ namespace Dwight
           if (!res.Ok)
           {
             ctx.Spend = SpendOf(model, res.Usage, sw.Elapsed, chars: system.Length + user.Length);   // Brief CT: a billed call that fails still cost it
-            Ui(() => { LedgerRun(ctx); if (DwightSession.IsCurrent(gen)) { CanvasGlow.Clear(); popup.ShowState("error", "Diagnose hit a problem", res.Error, null, null); } });
+            Ui(() => { LedgerRun(ctx); if (DwightSession.IsCurrent(gen)) { CanvasGlow.Clear(); DwightSession.Failed(ctx, "error", "Diagnose hit a problem", res.Error); } });
             return;
           }
 
@@ -540,25 +541,11 @@ namespace Dwight
       var popup = ctx.Panel;
       if (guids.Count == 0) { CanvasGlow.Clear(); popup.ShowState("notice", "Nothing to simplify", "Select the components you want to improve, then run Simplify.", null, null); return; }
 
-      if (popup is WebPanel wp)
-      {
-        wp.OnSimplifyMode = m => SimplifyMode(ctx, m);
-        if (SeedPlan.ValidMode("simplify", mode) != null) { SimplifyMode(ctx, SeedPlan.ValidMode("simplify", mode)); return; }
-        wp.SetSimplifyChooser(SimplifyChooserJson());
-      }
-      else popup.ShowState("notice", "Simplify needs the panel", NeedsFullPanel("Simplify's mode chooser"), null, null);
+      var wp = (ISimplifyPanel)popup;
+      wp.OnSimplifyMode = m => SimplifyMode(ctx, m);
+      if (SeedPlan.ValidMode("simplify", mode) != null) { SimplifyMode(ctx, SeedPlan.ValidMode("simplify", mode)); return; }
+      wp.SetSimplifyChooser(SimplifyChooserJson());
     }
-
-    /// <summary>
-    /// #883: what the user can DO when a surface needs the full panel and got the fallback. It used to say the
-    /// fallback "can't show it yet" - a promise of the product's future, three times over. The fallback appears
-    /// when the full panel cannot be built: ResultSurface routes ANY construction failure there, with a missing
-    /// WebView2 runtime as the designed cause - hence "usually", because the sentence must not claim a cause the
-    /// catch does not guarantee. One sentence in one place, so the three surfaces cannot drift apart.
-    /// </summary>
-    private static string NeedsFullPanel(string what) =>
-      what + " needs Dwight's full panel, which could not open on this machine - usually because the Microsoft Edge " +
-      "WebView2 Runtime is missing. Installing or repairing it, then restarting Rhino, brings the full panel back.";
 
     /// <summary>The Simplify chooser (ADR-061, as reshaped in WP-3): Simplify is LOGIC-ONLY - better-logic and
     /// to-script. Tidy-I/O graduated to Reorganise's opt-in prompt, and Merge / Flatten-extraction became
@@ -828,7 +815,7 @@ namespace Dwight
       ToScriptContext tsc, ToScriptProposal p, ScriptLanguage lang, string cost, int attempts, bool verified, string diagnosis)
     {
       LedgerRun(ctx);
-      CanvasGlow.Show(ctx.Guids, false, popup as WebPanel);
+      CanvasGlow.Show(ctx.Guids, false, popup);
       ctx.Labels = graph.Selection.ToDictionary(n => n.Guid, n => n.Id);
       CanvasGlow.SetLabels(ctx.Labels);
 
@@ -844,14 +831,13 @@ namespace Dwight
       if (verified && multiSource && string.IsNullOrEmpty(diagnosis))
         diagnosis = "One input here is fed by several sources merged together, which Dwight can't reproduce with full fidelity - so it can add the script alongside for you to compare, but won't replace your components.";
 
-      if (popup is WebPanel wp)
+      if (popup is ISimplifyPanel wp)
       {
         wp.OnToScript = choice => ApplyToScript(ctx, wp, tsc, choice == "alongside" ? ToScriptChoice.Alongside : ToScriptChoice.Replace);
         wp.OnGotoSelection = () => { var sel = ctx.Guids; CanvasGlow.Show(sel, false, wp); CanvasGlow.SetLabels(ctx.Labels); CanvasNav.GoTo(sel, NavReason.UserClicked); };
         wp.SetToScriptPreview(BuildToScriptPreviewJson(tsc, p, lang, verified, allowReplace, diagnosis));
         popup.SetStatus(meta);
       }
-      else popup.ShowState("notice", "To script needs the panel", NeedsFullPanel("The script preview"), null, null);
     }
 
     /// <summary>The to-script preview - the CONSENT SURFACE. The complete source (never truncated: this is the code
@@ -906,7 +892,7 @@ namespace Dwight
 
     /// <summary>The accept. Both choices ride <see cref="ToScriptApply.Run"/>, which verifies BEFORE it changes
     /// anything; the choice only decides what happens once the script has proven itself on live data.</summary>
-    private static void ApplyToScript(DwightSession.Context ctx, WebPanel wp, ToScriptContext tsc, ToScriptChoice choice)
+    private static void ApplyToScript(DwightSession.Context ctx, ISimplifyPanel wp, ToScriptContext tsc, ToScriptChoice choice)
     {
       if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
       var doc = tsc.Resolve?.Doc;
@@ -984,13 +970,13 @@ namespace Dwight
       "\n\nDwight applied this in an earlier session. Undo and Re-apply work only in the session that made the " +
       "change; what was done is listed above.";
 
-    private static void RenderToScriptApplied(DwightSession.Context ctx, WebPanel wp, ToScriptApplyState st)
+    private static void RenderToScriptApplied(DwightSession.Context ctx, ISimplifyPanel wp, ToScriptApplyState st)
     {
       var firstRender = true;
       Action<IResultPanel> live = p =>
       {
         var wasFirst = firstRender; firstRender = false;
-        if (p is WebPanel w) RenderToScriptAppliedView(w, st, wasFirst || ToScriptIsInPlace(st));
+        if (p is ISimplifyPanel w) RenderToScriptAppliedView(w, st, wasFirst || ToScriptIsInPlace(st));
         else { p.SetContent(st.Summary); p.SetStatus("verified beside your components"); }
       };
       live(wp);
@@ -1004,7 +990,7 @@ namespace Dwight
         "verified beside your components", script, live, ctx.Spend);
     }
 
-    private static void RenderToScriptAppliedView(WebPanel w, ToScriptApplyState st, bool inPlace)
+    private static void RenderToScriptAppliedView(ISimplifyPanel w, ToScriptApplyState st, bool inPlace)
     {
       w.OnUndo = () => UndoToScript(w, st);
       w.OnRestore = inPlace ? null : (Action)(() => ReapplyToScript(w, st));
@@ -1070,7 +1056,7 @@ namespace Dwight
 
     /// <summary>RR11 #23 discipline, unchanged: a user's undo of a SUCCESSFUL apply leaves redo INTACT (Ctrl-Y
     /// redoes it). Redo-defuse belongs only on the auto-revert path, where a rejected change must not come back.</summary>
-    private static void UndoToScript(WebPanel w, ToScriptApplyState st)
+    private static void UndoToScript(ISimplifyPanel w, ToScriptApplyState st)
     {
       if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }   // Brief BR: a walk under a running turn changes what its verdict measures
       try
@@ -1088,7 +1074,7 @@ namespace Dwight
 
     /// <summary>Re-apply after an undo - through the FULL verified pipeline, never a replay of a stale result, and
     /// topology-guarded by the shape hash (the Reorganise-switcher rule: never splice on a stale verification).</summary>
-    private static void ReapplyToScript(WebPanel w, ToScriptApplyState st)
+    private static void ReapplyToScript(ISimplifyPanel w, ToScriptApplyState st)
     {
       if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
       var doc = st?.Doc;
@@ -1138,7 +1124,7 @@ namespace Dwight
       try
       {
         var g = new List<Guid> { st.Tsc.Resolve.ScriptGuid };
-        CanvasGlow.Show(g, false, owner as WebPanel);
+        CanvasGlow.Show(g, false, owner);
         CanvasNav.GoTo(g, NavReason.UserClicked);
       }
       catch { }
@@ -1309,21 +1295,20 @@ namespace Dwight
             // equivalence is weakest, so force it to a CONFIRM item - the user's eye lands on exactly what
             // verification cannot fully vouch for. (Externalize carries no rewire, so it is never caught here.)
             FlagSelectorRewires(appliedGroups, graph, doc);
-            CanvasGlow.Show(ctx.Guids, false, popup as WebPanel);   // glow what the rewrite would replace
+            CanvasGlow.Show(ctx.Guids, false, popup);   // glow what the rewrite would replace
             // RR6: paint the ADR-079 number badges on the selection so the preview's ids ("the Panel (339)") resolve
             // visually; kept on ctx.Labels so the APPLIED dock entry (same ctx) restores them on reopen.
             ctx.Labels = graph.Selection.ToDictionary(n => n.Guid, n => n.Id);
             CanvasGlow.SetLabels(ctx.Labels);
-            if (popup is WebPanel wp)
+            if (popup is ISimplifyPanel wp)
             {
               wp.OnSimplifyApplySelected = ticked => ApplySelected(ctx, wp, graph, doc, selectionIds, outputProducers, simplifyCtx, appliedGroups, appliedAdvice, ticked);
               wp.OnLocate = i => LocatePreviewChange(i, appliedGroups, graph, wp);   // RR8 #21: preview items are click-to-locate too
               wp.OnGotoSelection = () => { var sel = ctx.Guids; CanvasGlow.Show(sel, false, wp); CanvasGlow.SetLabels(ctx.Labels); CanvasNav.GoTo(sel, NavReason.UserClicked); };   // RR12 #25 (tier a)
               wp.SetSimplifyPreview(BuildSimplifyPreviewJson(graph, appliedGroups, appliedAdvice));
-              wp.SetRun(ctx.Labels, DateTime.Now);   // Brief EC unit 5b: a proposal records no row, and its chat still carries it in the chat's ids
+              (wp as WebPanel)?.SetRun(ctx.Labels, DateTime.Now);   // Brief EC unit 5b: a proposal records no row, and its chat still carries it in the chat's ids
               popup.SetStatus(ctx.SimplifyAttempt > 1 ? $"attempt {ctx.SimplifyAttempt} · {cost}" : cost);   // #92
             }
-            else popup.ShowState("notice", "Simplify needs the panel", NeedsFullPanel("Simplify's preview"), null, null);
             // the session ends via Run's finally; nothing is recorded to the dock until the user applies.
           });
         }, popup, TimeoutFor(model), ctx);
@@ -1545,7 +1530,7 @@ namespace Dwight
     /// the resolve headless, then apply through the SAME <see cref="RunSimplifyApply"/> spine. A subset that does
     /// not combine (a rewire orphaned by an unticked group) fails re-validation and is refused honestly; anything
     /// that slips through still rides the layer-1/2 revert net.</summary>
-    private static void ApplySelected(DwightSession.Context ctx, WebPanel wp, DwightGraph graph, GH_Document doc,
+    private static void ApplySelected(DwightSession.Context ctx, ISimplifyPanel wp, DwightGraph graph, GH_Document doc,
       HashSet<int> selectionIds, HashSet<int> outputProducers, SimplifyContext validatorCtx, List<ChangeGroup> groups, List<Advice> advice, int[] ticked)
     {
       if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }
@@ -1585,7 +1570,7 @@ namespace Dwight
     /// dock re-apply). Busy-gate -> activate -> <see cref="SimplifyApply.Run"/>; the session is released ONLY by the
     /// <c>done</c> verdict. On success it records a reopenable command (item 10) when <paramref name="ctx"/> is set
     /// - the initial apply; a re-apply passes null and just renders.</summary>
-    private static void RunSimplifyApply(DwightSession.Context ctx, WebPanel wp, SimplifyResolve rc, List<Advice> advice = null,
+    private static void RunSimplifyApply(DwightSession.Context ctx, ISimplifyPanel wp, SimplifyResolve rc, List<Advice> advice = null,
       List<ChangeGroup> groups = null, List<int> survivors = null, List<string> skips = null, string adviceJsonOverride = null, string shapeHashOverride = null)
     {
       if (rc == null) return;
@@ -1674,13 +1659,13 @@ namespace Dwight
     /// it always shows the outcome; on a dock REOPEN, if the change is no longer in place (undone / removed
     /// originals back), it offers "Re-apply" instead - the chain-picker re-wire discipline, verbatim from
     /// Reorganise's restore.</summary>
-    private static void RenderSimplifyApplied(DwightSession.Context ctx, WebPanel wp, SimplifyApplyState st)
+    private static void RenderSimplifyApplied(DwightSession.Context ctx, ISimplifyPanel wp, SimplifyApplyState st)
     {
       var firstRender = true;
       Action<IResultPanel> live = p =>
       {
         var wasFirst = firstRender; firstRender = false;
-        if (p is WebPanel w) RenderAppliedView(w, st, wasFirst || SimplifyIsInPlace(st));   // #17: itemized on first render + reopen
+        if (p is ISimplifyPanel w) RenderAppliedView(w, st, wasFirst || SimplifyIsInPlace(st));   // #17: itemized on first render + reopen
         else { p.SetContent(st.Summary); p.SetStatus("verified by re-solve"); }
       };
       live(wp);
@@ -1696,7 +1681,7 @@ namespace Dwight
     /// change with its class badge, click-to-locate (#21), plus the honest summary (#19: renames counted, skips
     /// shown), the verified line, the advisory (unchanged), and the Undo / Re-apply controls. <paramref name="inPlace"/>
     /// false (a dock reopen after undo) flips the primary control to Re-apply and notes the change is off-canvas.</summary>
-    private static void RenderAppliedView(WebPanel w, SimplifyApplyState st, bool inPlace)
+    private static void RenderAppliedView(ISimplifyPanel w, SimplifyApplyState st, bool inPlace)
     {
       w.OnLocate = i => LocateAppliedChange(i, st, w);
       w.OnGotoSelection = () => LocateWholeApplied(st, w);   // RR12 #25 (tier a): frame the whole affected set
@@ -1704,7 +1689,7 @@ namespace Dwight
       w.OnRestore = inPlace ? null : (Action)(() => ReapplySimplify(w, st));
       var applied = BuildSimplifyAppliedJson(st, inPlace);
       w.SetSimplifyApplied(applied);
-      if (inPlace) w.OfferNote(NoteOfferText.Simplify(applied), FirstStanding(st?.Doc, st?.Rc?.IdToGuid?.Values), NoteOfferText.PinWhatChanged);   // Brief DO: its applied changes by name
+      if (inPlace) (w as WebPanel)?.OfferNote(NoteOfferText.Simplify(applied), FirstStanding(st?.Doc, st?.Rc?.IdToGuid?.Values), NoteOfferText.PinWhatChanged);   // Brief DO: its applied changes by name
     }
 
     /// <summary>The first of these still on the canvas, so a note about a change does not anchor to a component the change removed.</summary>
@@ -1834,7 +1819,7 @@ namespace Dwight
     /// re-render the applied view as off-canvas so its control flips to Re-apply. Undoing a SUCCESSFUL apply must
     /// leave redo INTACT (Ctrl-Y redoes it) - redo-defuse is only for an AUTO-REVERT of a rejected corruption
     /// (that path keeps its ClearRedo in <see cref="SimplifyApply"/>), never for a user's own undo.</summary>
-    private static void UndoApplied(WebPanel w, SimplifyApplyState st)
+    private static void UndoApplied(ISimplifyPanel w, SimplifyApplyState st)
     {
       if (DwightSession.Occupied) { DwightToast.Show(DwightSession.BusyLine); return; }   // Brief BR: a walk under a running turn changes what its verdict measures
       try
@@ -1867,7 +1852,7 @@ namespace Dwight
 
     /// <summary>Item 10: re-apply the stored resolve through the same spine, topology-guarded - the wiring the
     /// resolve was built against must be unchanged (a move is fine, a rewire is not), else the calm notice.</summary>
-    private static void ReapplySimplify(WebPanel wp, SimplifyApplyState st)
+    private static void ReapplySimplify(ISimplifyPanel wp, SimplifyApplyState st)
     {
       if (st?.Rc == null) return;
       var doc = Instances.ActiveCanvas?.Document;
@@ -2237,9 +2222,9 @@ namespace Dwight
         catch (OperationCanceledException)
         { Ui(() => { EstimateStopped(ctx); LedgerRun(ctx); DwightSession.Done(gen); }); }   // WP-3.1: stopped/timed out - panel already shows it. Brief DL: the labelling's request may have gone out
         catch (LlmException ex)
-        { Ui(() => { if (DwightSession.IsCurrent(gen)) { CanvasGlow.Clear(); popup.ShowState("error", "Dwight hit a problem", ex.Message, null, null); } DwightSession.Done(gen); }); }
+        { Ui(() => { if (DwightSession.IsCurrent(gen)) { CanvasGlow.Clear(); DwightSession.Failed(ctx, "error", "Dwight hit a problem", ex.Message); } DwightSession.Done(gen); }); }
         catch (Exception ex)
-        { Ui(() => { if (DwightSession.IsCurrent(gen)) { CanvasGlow.Clear(); popup.ShowState("error", "Reorganise hit a problem", ex.Message, null, null); } DwightSession.Done(gen); }); }
+        { Ui(() => { if (DwightSession.IsCurrent(gen)) { CanvasGlow.Clear(); DwightSession.Failed(ctx, "error", "Reorganise hit a problem", ex.Message); } DwightSession.Done(gen); }); }
       });
     }
 

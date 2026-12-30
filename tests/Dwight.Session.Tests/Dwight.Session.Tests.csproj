@@ -60,6 +60,9 @@
     <Compile Include="..\..\Dwight\UI\WindowPlacement.cs" Link="ui\WindowPlacement.cs" />
     <!-- Brief BR: the one window's decisions and its placement, GH-free and Eto-free. -->
     <Compile Include="..\..\Dwight\UI\OneWindowCore.cs" Link="ui\OneWindowCore.cs" />
+    <!-- Simplify's plain windows, for a Rhino with no WebView2: the words, the ticks and the buttons. GH-free and Eto-free. -->
+    <Compile Include="..\..\Dwight\UI\PlainSimplify.cs" Link="ui\PlainSimplify.cs" />
+    <Compile Include="..\..\Dwight\UI\PlainDiagnose.cs" Link="ui\PlainDiagnose.cs" />
     <!-- Brief DA: the Walk's state, order, keys, geometry and words, GH-free and Eto-free. -->
     <Compile Include="..\..\Dwight\UI\CanvasLook.cs" Link="ui\CanvasLook.cs" />
     <Compile Include="..\..\Dwight\UI\SolveReplayCore.cs" Link="ui\SolveReplayCore.cs" />

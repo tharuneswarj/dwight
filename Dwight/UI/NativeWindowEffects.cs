@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Eto.Drawing;
 using Eto.Forms;
 
 namespace Dwight.UI
@@ -63,6 +64,51 @@ namespace Dwight.UI
       catch { /* leave the window square - never crash Rhino */ }
     }
 
+    // ---- moving and sizing a frameless window ------------------------------------------
+
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    private const uint WM_SYSCOMMAND = 0x0112;
+    private const int SC_MOVE_BY_CAPTION = 0xF012;
+
+    /// <summary>Dragging <paramref name="handle"/> moves the window. Windows does the moving, as for any title bar, so nothing here follows the mouse.
+    /// Eto gives a pressed control the mouse until the release, and Windows keeps that release for itself, so the mouse is given back after Eto's own
+    /// handler: without that, every button in the window was dead after one move (Rhino 7, 30 December).</summary>
+    public static void MoveBy(Window window, Control handle) => handle.MouseDown += (s, e) =>
+    {
+      if (e.Buttons != MouseButtons.Primary) return;
+      try
+      {
+        var hwnd = window.NativeHandle;
+        if (hwnd == IntPtr.Zero) return;
+        ReleaseCapture();
+        SendMessage(hwnd, WM_SYSCOMMAND, (IntPtr)SC_MOVE_BY_CAPTION, IntPtr.Zero);
+        Application.Instance.AsyncInvoke(() => { try { ReleaseCapture(); } catch { } });
+      }
+      catch { }
+    };
+
+    /// <summary>Dragging <paramref name="handle"/> sizes the window from its bottom right corner. The handle holds the mouse from the press to the release,
+    /// so it follows a mouse that leaves the window.</summary>
+    public static void SizeBy(Window window, Control handle, Size least)
+    {
+      var from = PointF.Empty; var size = Size.Empty; var sizing = false;
+      handle.MouseDown += (s, e) =>
+      {
+        if (e.Buttons != MouseButtons.Primary) return;
+        from = Mouse.Position; size = window.Size; sizing = true; e.Handled = true;
+      };
+      handle.MouseMove += (s, e) =>
+      {
+        if (!sizing) return;
+        if ((Mouse.Buttons & MouseButtons.Primary) == 0) { sizing = false; return; }
+        var by = Mouse.Position - from;
+        try { window.Size = new Size(Math.Max(least.Width, size.Width + (int)by.X), Math.Max(least.Height, size.Height + (int)by.Y)); } catch { }
+        e.Handled = true;
+      };
+      handle.MouseUp += (s, e) => { if (sizing) e.Handled = true; sizing = false; };
+    }
+
     // ---- owned-window helper (shared by the panel + the dock) --------------------------
 
     private const int GWLP_HWNDPARENT = -8;
@@ -87,6 +133,21 @@ namespace Dwight.UI
       }
       catch { }
     }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    /// <summary>A window that closes in front hands the front to Grasshopper itself. Left to Windows, closing a result after Settings had been open brought
+    /// another program up over Rhino (Rhino 7, 30 December).</summary>
+    public static void HandBack(Window window) => window.Closing += (s, e) =>
+    {
+      try
+      {
+        var hwnd = window.NativeHandle; var owner = OwnerHandle();
+        if (hwnd != IntPtr.Zero && owner != IntPtr.Zero && GetForegroundWindow() == hwnd) SetForegroundWindow(owner);
+      }
+      catch { }
+    };
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);

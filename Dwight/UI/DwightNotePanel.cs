@@ -34,16 +34,17 @@ namespace Dwight.UI
     private readonly System.Drawing.PointF _point;       // for a new note: the free point, in document coordinates
 
     /// <summary>Open the editor on an existing note.</summary>
-    public static void Open(GH_Document doc, StoredNote note) => Show(new DwightNotePanel(doc, note.Id, null, default));
+    public static void Open(GH_Document doc, StoredNote note) => Show(doc, note.Id, null, default);
 
     /// <summary>Open the editor empty, for a new note anchored to <paramref name="anchor"/> or, with none, at <paramref name="point"/>.</summary>
-    public static void OpenNew(GH_Document doc, Guid? anchor, System.Drawing.PointF point) => Show(new DwightNotePanel(doc, null, anchor, point));
+    public static void OpenNew(GH_Document doc, Guid? anchor, System.Drawing.PointF point) => Show(doc, null, anchor, point);
 
-    private static void Show(DwightNotePanel p)
+    private static void Show(GH_Document doc, string noteId, Guid? anchor, System.Drawing.PointF point)
     {
       try { _current?.Close(); } catch { }
       try
       {
+        var p = new DwightNotePanel(doc, noteId, anchor, point);
         _current = p;
         p.Closed += (s, e) => { if (_current == p) _current = null; };
         WindowPlacer.PlaceCentred(p, "note, before show");
@@ -52,7 +53,7 @@ namespace Dwight.UI
         NativeWindowEffects.SetGhOwner(p);
         WindowPlacer.PlaceCentred(p, "note, after show");
       }
-      catch { _current = null; }   // no WebView2: the note is still drawn on the canvas, it just cannot be edited here
+      catch { _current = null; EtoNoteDialog.Run(doc, noteId, anchor, point); }   // no WebView2: the same note in a plain Eto window
     }
 
     private DwightNotePanel(GH_Document doc, string noteId, Guid? anchor, System.Drawing.PointF point)
@@ -66,7 +67,7 @@ namespace Dwight.UI
       BackgroundColor = DwightTheme.Current() == "dark" ? Brand.Dark : Brand.White;
 
       WebViewSupport.ForceWebView2();
-      _web = new WebView { BrowserContextMenuEnabled = false };
+      _web = WebViewSupport.NewWebView();
       WebViewSupport.HardenNavigation(_web);
       _web.DocumentLoaded += (s, e) =>
       {

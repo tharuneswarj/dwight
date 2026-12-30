@@ -42,6 +42,11 @@ namespace Dwight.UI
     public static (double X, double Y) Centre(Rect area, double width, double height) =>
       (Axis(area.X, area.Width, width), Axis(area.Y, area.Height, height));
 
+    /// <summary>The wanted top-left, moved only as far as it takes to have the whole window in <paramref name="area"/>; one that does not fit is pinned
+    /// to the leading edge, as in <see cref="Centre"/>.</summary>
+    public static (double X, double Y) KeepInside(Rect area, double x, double y, double width, double height) =>
+      (Math.Max(area.X, Math.Min(x, area.X + area.Width - width)), Math.Max(area.Y, Math.Min(y, area.Y + area.Height - height)));
+
     private static double Axis(double start, double span, double size)
     {
       if (size >= span) return start;                              // does not fit: pin to the leading edge

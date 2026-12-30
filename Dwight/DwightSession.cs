@@ -156,6 +156,7 @@ namespace Dwight
     /// anything ever wedges.</summary>
     public static void Restart()
     {
+      var plain = RunningPanel as ResultPopup;
       lock (_lock)
       {
         // A turn a Restart cuts off is billed as a stopped one is, so it is marked as Stop marks it, and its completion writes its line through the same door; the verbs already write theirs
@@ -167,6 +168,7 @@ namespace Dwight
       try { WalkSession.Drop(); } catch { }
       try { CanvasGlow.Clear(); } catch { }
       try { WebPanel.CloseCurrent(); } catch { }
+      try { plain?.Close(); } catch { }
       try { DwightToast.Show("Dwight restarted"); } catch { }
     }
 
@@ -232,7 +234,7 @@ namespace Dwight
 
       Action<IResultPanel> live = p =>
       {
-        if (p is WebPanel w) w.OnRetry = rerun == null ? null : new Action(() => rerun());
+        if (p is ISimplifyPanel w) w.OnRetry = rerun == null ? null : new Action(() => rerun());
         p.ShowState(kind, title, message, rerun == null ? null : "Retry", rerun == null ? null : "retry");
       };
 

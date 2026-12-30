@@ -435,7 +435,7 @@ namespace Dwight.Session.Tests
 
       // Every preview, verified or a draft, goes through one method, and it writes before it renders.
       var preview = Method(src, "private static void ShowToScriptPreview(");
-      InOrder(preview, Line, "CanvasGlow.Show(ctx.Guids, false, popup as WebPanel);");
+      InOrder(preview, Line, "CanvasGlow.Show(ctx.Guids, false, popup);");
     }
 
     [Fact]
@@ -501,7 +501,7 @@ namespace Dwight.Session.Tests
     {
       var diagnose = Method(Actions, "private static void DiagnoseOn(");
       InOrder(diagnose, "if (!res.Ok)", "ctx.Spend = SpendOf(model, res.Usage, sw.Elapsed, chars: system.Length + user.Length);", Line, "if (DwightSession.IsCurrent(gen))",
-        "popup.ShowState(\"error\", \"Diagnose hit a problem\", res.Error", "return;", "var faultsView = BuildFaultsView(",
+        "DwightSession.Failed(ctx, \"error\", \"Diagnose hit a problem\", res.Error", "return;", "var faultsView = BuildFaultsView(",
         "DwightSession.Complete(ctx, subtitle, cost, script, null, spend)");
       // Brief DF changed these from 1 to 2: the failure's, and the completion's, which now writes its line before the currency check.
       Assert.Equal(2, Count(diagnose, "ctx.Spend = "));

@@ -1,19 +1,19 @@
 using System;
+using System.Collections.Generic;
 using Eto.Drawing;
 using Eto.Forms;
 using Dwight.Branding;
 using Dwight.Config;
 using Dwight.Credentials;
+using Dwight.Llm;
 using Dwight.UI.Drawing;
 
 namespace Dwight.UI
 {
   /// <summary>
-  /// The settings panel (ADR-041): a frameless, branded dialog - curated provider/model picker
-  /// (Anthropic now; the seam is ready for others), an honest per-action cost/speed estimate, and
-  /// API-key management. The invocation trigger is fixed (Ctrl+Shift+Right-click, ADR-047), shown as
-  /// info, not a choice. Caching is automatic and invisible; the estimate shows only model + a plain
-  /// cost/speed.
+  /// The plain Settings window, for a Rhino where WebView2 does not work: a frameless, branded dialog with the web panel's own choices - Run on, provider,
+  /// profile, a pinned model, the provider's key, approval, Full control and MCP mode. The invocation trigger is fixed (Ctrl+Shift+Right-click, ADR-047), shown
+  /// as info, not a choice.
   /// </summary>
   internal sealed class SettingsDialog : Dialog<bool>
   {
@@ -21,50 +21,77 @@ namespace Dwight.UI
     private static Color TitleBg => Brand.Bar;
     private static Color FieldBg => Brand.SurfaceDeep;
 
-    private readonly DropDown _explainModel = NewDrop();
-    private readonly DropDown _reorganiseModel = NewDrop();
+    private readonly DropDown _provider = NewDrop();
+    private static readonly string[] Postures = { DwightConfig.PostureEconomy, DwightConfig.PostureBalanced, DwightConfig.PostureQuality, DwightConfig.PostureUltra };
+    private readonly DropDown _posture = NewDrop();
+    private readonly DropDown _model = NewDrop();      // the pin: its first row is "use the profile"
+    private readonly List<string> _modelIds = new List<string>();
+    private readonly Label _appliesTo = Hint("");
+    private PillButton _setKey, _clearKey;
     // Brief AL: the same three-way approval choice the Settings panel has, with the same sentences (ApprovalMode owns them).
     private readonly DropDown _approval = NewDrop();
     // Full control (U90): the same switch, the same sentence (FullControl owns it).
     private readonly CheckBox _fullControl = new CheckBox { Text = Dwight.Agent.FullControl.SettingLabel, TextColor = Brand.OnSurface, Font = Brand.Body(12.5f) };
-    private readonly Label _explainEstimate = Hint("");
-    private readonly Label _reorganiseEstimate = Hint("");
+    // Run on and MCP mode, as the web panel has them: without them a person on the fallback could not leave the API key or let an outside app in.
+    private static readonly string[] Engines = { Dwight.ClaudeCode.ClaudeCodeMode.ApiKey, Dwight.ClaudeCode.ClaudeCodeMode.ClaudeCodeEngine, Dwight.ClaudeCode.ClaudeCodeMode.CodexEngine };
+    private readonly DropDown _engine = NewDrop();
+    private readonly CheckBox _mcp = new CheckBox { Text = "MCP mode", TextColor = Brand.OnSurface, Font = Brand.Body(12.5f) };
     private readonly Label _keyStatus = new Label { Font = Brand.Body(12.5f) };
     private readonly Drawable _keyDot = Dot(Brand.Warning);
+
+    private const int DialogWidth = 480;
+    private const int ScrollBarRoom = 20;   // the vertical bar takes 17; the page must not be wider than what is left, or it scrolls sideways
+
+    /// <summary>760, or less where a screen is shorter, so Save is on the screen when it opens.</summary>
+    private static int HeightThatFits()
+    {
+      var height = 760;
+      try { foreach (var screen in Screen.Screens) height = Math.Min(height, (int)screen.WorkingArea.Height - 20); } catch { }
+      return Math.Max(360, height);
+    }
 
     private SettingsDialog()
     {
       Title = "Dwight - Settings";
       WindowStyle = WindowStyle.None;
-      // MovableByWindowBackground removed - it swallowed child clicks (close/Save/Cancel dead).
-      ClientSize = new Size(480, 760);
+      ClientSize = new Size(DialogWidth, HeightThatFits());
       Resizable = false;
       BackgroundColor = Brand.Surface;
 
       var s = DwightSettings.Current;
 
-      var provider = NewDrop();
-      provider.Items.Add("Anthropic");
-      provider.SelectedIndex = 0;
-      provider.Enabled = false;
-
-      foreach (var m in DwightConfig.AnthropicModels) { _explainModel.Items.Add(m.DisplayName); _reorganiseModel.Items.Add(m.DisplayName); }
-      _explainModel.SelectedIndex = IndexOf(s.ExplainModelId);
-      _reorganiseModel.SelectedIndex = IndexOf(s.ReorganiseModelId);
-      _explainModel.SelectedIndexChanged += (o, e) => UpdateEstimates();
-      _reorganiseModel.SelectedIndexChanged += (o, e) => UpdateEstimates();
-      UpdateEstimates();
+      foreach (var p in DwightConfig.Providers) _provider.Items.Add(DwightConfig.ProviderLabel(p));
+      _provider.SelectedIndex = Math.Max(0, Array.IndexOf(DwightConfig.Providers, s.EffectiveProvider));
+      foreach (var name in new[] { "Economy", "Balanced", "Quality", "Ultra" }) _posture.Items.Add(name);
+      _posture.SelectedIndex = Array.IndexOf(Postures, s.Posture) >= 0 ? Array.IndexOf(Postures, s.Posture) : 1;
+      FillModels(s.OverrideModelId);
+      _provider.SelectedIndexChanged += (o, e) => { FillModels(ChosenModel); RefreshKeyStatus(); };
       foreach (var mode in Dwight.Agent.ApprovalMode.All) _approval.Items.Add(Dwight.Agent.ApprovalMode.Label(mode));
       _approval.SelectedIndex = Math.Max(0, Array.IndexOf(Dwight.Agent.ApprovalMode.All, Dwight.Agent.ApprovalMode.Normalise(s.ApprovalMode)));
       _approval.SelectedIndexChanged += (o, e) => UpdateApprovalHint();
       UpdateApprovalHint();
       _fullControl.Checked = s.FullControl;
-      RefreshKeyStatus();
+      foreach (var name in new[] { "API key", "Claude Code", "Codex" }) _engine.Items.Add(name);
+      _engine.SelectedIndex = Math.Max(0, Array.IndexOf(Engines, Dwight.ClaudeCode.ClaudeCodeMode.Normalise(s.Engine)));
+      try { _mcp.Checked = Dwight.Mcp.McpHost.ModeOn; } catch { }
 
-      var setKey = new PillButton("Set / replace key");
-      setKey.Clicked += (o, e) => { ApiKeyDialog.Run(); RefreshKeyStatus(); };
-      var clearKey = new PillButton("Remove");
-      clearKey.Clicked += (o, e) => { try { CredentialStore.Delete(CredentialStore.AnthropicTarget); } catch { } RefreshKeyStatus(); };
+      _setKey = new PillButton("Set / replace key");
+      _setKey.Clicked += (o, e) =>
+      {
+        var target = LlmProviders.TargetFor(ChosenProvider);
+        if (target != null) ApiKeyDialog.Run(target, DwightConfig.ProviderLabel(ChosenProvider));
+        RefreshKeyStatus();
+      };
+      _clearKey = new PillButton("Remove");
+      _clearKey.Clicked += (o, e) =>
+      {
+        var target = LlmProviders.TargetFor(ChosenProvider);
+        if (target != null) try { CredentialStore.Delete(target); } catch { }
+        RefreshKeyStatus();
+      };
+      RefreshKeyStatus();
+      _engine.SelectedIndexChanged += (o, e) => UpdateAppliesTo();
+      UpdateAppliesTo();
 
       var ok = new PillButton("Save", primary: true);
       ok.Clicked += (o, e) => Save(s);
@@ -76,21 +103,24 @@ namespace Dwight.UI
         Orientation = Orientation.Vertical,
         HorizontalContentAlignment = HorizontalAlignment.Stretch,
         Spacing = 6,
+        Width = DialogWidth - ScrollBarRoom,   // a Scrollable gives its content the width it asks for, and the longest Usage line asked for 900
         Padding = new Padding(18, 14),
         Items =
         {
           // Brief BC: the web panel's order - provider and key, the Build controls, Usage, then the shortcut - with the same short
           // labels, and every explanation as a tooltip on its control, since this dialog has no info icons.
+          Hint("WebView2 is not working in this Rhino, so this is the simple Settings window."),
+          Row("Run on", _engine),
+          Spacer(10),
           GroupHeader("Provider & models"),
-          Row("Provider", provider),
-          Row("Explain  (read)", _explainModel),
-          _explainEstimate,
-          Row("Reorganise  (edit)", _reorganiseModel),
-          _reorganiseEstimate,
+          _appliesTo,
+          Row("Provider", _provider),
+          WithTip(Row("Profile", _posture), "How strong a model Dwight picks for each task. Economy costs least, Ultra most."),
+          WithTip(Row("Model", _model), "Pins one model for every task. The first row leaves the choice to the profile."),
           Spacer(10),
           GroupHeader("API key"),
           Row("Status", new StackLayout { Orientation = Orientation.Horizontal, Spacing = 8, VerticalContentAlignment = VerticalAlignment.Center, Items = { _keyDot, _keyStatus } }),
-          new StackLayout { Orientation = Orientation.Horizontal, Spacing = 8, Items = { setKey, clearKey } },
+          new StackLayout { Orientation = Orientation.Horizontal, Spacing = 8, Items = { _setKey, _clearKey } },
           Spacer(10),
           WithTip(GroupHeader("Build"), Dwight.Agent.ChatHeader.SettingsHint),
           Row("Approval", _approval),
@@ -98,6 +128,9 @@ namespace Dwight.UI
         },
       };
       AddUsage(body);
+      body.Items.Add(Spacer(10));
+      body.Items.Add(GroupHeader("MCP"));
+      body.Items.Add(WithTip(_mcp, "Lets Claude Code, Codex or Claude Desktop work in this Grasshopper. The Connect commands are in the Dwight menu while it is on."));
       body.Items.Add(Spacer(10));
       body.Items.Add(GroupHeader("Invocation"));
       body.Items.Add(WithTip(Row("Pop-up trigger", Field("Ctrl + Shift + Right-click")), "The only trigger - leaves Grasshopper's native menu intact."));
@@ -116,11 +149,13 @@ namespace Dwight.UI
         {
           new TableRow(TitleBar()),
           new TableRow(new Panel { Height = 1, BackgroundColor = Brand.Divider }),
-          new TableRow(body) { ScaleHeight = true },
+          new TableRow(new Scrollable { Content = body, ExpandContentWidth = true, ExpandContentHeight = false, Border = BorderType.None, BackgroundColor = Brand.Surface }) { ScaleHeight = true },
           new TableRow(footer),
         },
       };
 
+      WindowPlacer.PlaceCentred(this, "simple settings, before show");
+      Shown += (s2, e) => { NativeWindowEffects.SetGhOwner(this); WindowPlacer.PlaceCentred(this, "simple settings, after show"); };
       KeyDown += (s2, e) => { if (e.Key == Keys.Escape) { Close(false); e.Handled = true; } };
     }
 
@@ -135,7 +170,7 @@ namespace Dwight.UI
         var path = Dwight.Session.SpendLedger.LedgerPath;
         var sum = Dwight.Session.SpendLedgerCore.Summarise(Dwight.Session.SpendLedgerCore.ReadLines(path), DateTime.Now);
         foreach (var p in Dwight.Session.LedgerSummary.Periods)
-          body.Items.Add(new Label { Text = Dwight.Session.SpendLedgerCore.PeriodLine(sum.Total(p)), TextColor = Brand.OnSurface, Font = Brand.Body(11.5f) });
+          body.Items.Add(new Label { Text = Dwight.Session.SpendLedgerCore.PeriodLine(sum.Total(p)), TextColor = Brand.OnSurface, Font = Brand.Body(11.5f), Wrap = WrapMode.Word });
       }
       catch { body.Items.Add(Hint(Dwight.Session.SpendLedgerCore.UnreadableLine)); }
 
@@ -170,6 +205,7 @@ namespace Dwight.UI
         x += g.MeasureString(font, "·").Width + 5f;
         g.DrawText(font, Brand.AccentInk, x, ty, "Settings");
       };
+      NativeWindowEffects.MoveBy(this, content);
       var close = new IconButton("✕");
       close.Clicked += (s, e) => Close(false);
       return new StackLayout
@@ -182,14 +218,28 @@ namespace Dwight.UI
 
     private void Save(DwightSettings s)
     {
-      s.ExplainModelId = ModelIdAt(_explainModel.SelectedIndex, DwightConfig.DefaultExplainModel.Id);
-      s.ReorganiseModelId = ModelIdAt(_reorganiseModel.SelectedIndex, DwightConfig.DefaultReorganiseModel.Id);
-      // WP-1.9: do NOT force Provider back to Anthropic here - this Eto fallback only edits the legacy per-action
-      // model ids, and clobbering the provider silently broke an OpenAI/Google/Ollama user. Full provider
-      // reconciliation of the Eto dialog stays carried debt; the destructive write is removed.
+      s.Provider = ChosenProvider;
+      s.Posture = _posture.SelectedIndex >= 0 ? Postures[_posture.SelectedIndex] : DwightConfig.PostureBalanced;
+      s.OverrideModelId = ChosenModel;   // always one of the chosen provider's own, or none: another provider's id would be refused by this one (U52)
       s.ApprovalMode = ApprovalModeAt(_approval.SelectedIndex);
       s.FullControl = _fullControl.Checked == true;
+      var engine = _engine.SelectedIndex >= 0 && _engine.SelectedIndex < Engines.Length ? Engines[_engine.SelectedIndex] : Engines[0];
+      var engineChanged = engine != Dwight.ClaudeCode.ClaudeCodeMode.Normalise(s.Engine);
+      s.Engine = engine;
       s.Save();
+      if (engineChanged)
+      {
+        // As the web panel does on a change: the one left behind keeps no process running.
+        try { if (engine != Dwight.ClaudeCode.ClaudeCodeMode.ClaudeCodeEngine) Dwight.ClaudeCode.ClaudeCodePool.Shutdown(); } catch { }
+        try { if (engine != Dwight.ClaudeCode.ClaudeCodeMode.CodexEngine) Dwight.Codex.CodexHub.Shutdown(); } catch { }
+        try { Dwight.Codex.LocalEngine.RaiseChanged(); } catch { }
+      }
+      try
+      {
+        var on = _mcp.Checked == true;
+        if (on != Dwight.Mcp.McpHost.ModeOn) Rhino.RhinoApp.WriteLine("Dwight: " + Dwight.Mcp.McpHost.SetMode(on));
+      }
+      catch (Exception ex) { Rhino.RhinoApp.WriteLine("Dwight: MCP mode could not change - " + ex.Message); }
       Close(true);
     }
 
@@ -197,47 +247,63 @@ namespace Dwight.UI
       index >= 0 && index < Dwight.Agent.ApprovalMode.All.Length ? Dwight.Agent.ApprovalMode.All[index] : Dwight.Agent.ApprovalMode.Ask;
 
     /// <summary>Brief BC: the chosen mode's sentence and the thread line, as the dropdown's tooltip (the web panel shows them behind its info icon).</summary>
-    private void UpdateApprovalHint() =>
-      _approval.ToolTip = Dwight.Agent.ApprovalMode.Description(ApprovalModeAt(_approval.SelectedIndex)) + " " + Dwight.Agent.ApprovalMode.ThreadHint;
-
-    /// <summary>A control with its explanation as a tooltip.</summary>
-    private static T WithTip<T>(T control, string tip) where T : Control { control.ToolTip = tip; return control; }
-
-    private void UpdateEstimates()
+    private void UpdateApprovalHint()
     {
-      _explainEstimate.Text = Estimate(ModelAt(_explainModel.SelectedIndex, DwightConfig.DefaultExplainModel), 4000, 500);
-      _reorganiseEstimate.Text = Estimate(ModelAt(_reorganiseModel.SelectedIndex, DwightConfig.DefaultReorganiseModel), 9000, 1500);
+      _approval.ToolTip = Dwight.Agent.ApprovalMode.Description(ApprovalModeAt(_approval.SelectedIndex)) + " " + Dwight.Agent.ApprovalMode.ThreadHint;
+      _approval.ToolTip = Wrapped(_approval.ToolTip);
     }
 
-    private static string Estimate(ModelInfo m, int typicalIn, int typicalOut)
+    /// <summary>A control with its explanation as a tooltip.</summary>
+    private static T WithTip<T>(T control, string tip) where T : Control { control.ToolTip = Wrapped(tip); return control; }
+
+    /// <summary>A tooltip in lines of about 70 characters: the platform draws one as a single line, which ran off the screen.</summary>
+    private static string Wrapped(string tip)
     {
-      var cents = (typicalIn / 1_000_000.0 * m.InputPerMTok + typicalOut / 1_000_000.0 * m.OutputPerMTok) * 100.0;
-      return $"{m.SpeedNote} · ~{cents:0.0}¢ per action (typical; usually less with caching)";
+      var sb = new System.Text.StringBuilder();
+      var line = 0;
+      foreach (var word in (tip ?? "").Split(' '))
+      {
+        if (line > 0 && line + 1 + word.Length > 70) { sb.Append(Environment.NewLine); line = 0; }
+        else if (line > 0) { sb.Append(' '); line++; }
+        sb.Append(word);
+        line += word.Length;
+      }
+      return sb.ToString();
+    }
+
+    private string ChosenProvider => _provider.SelectedIndex >= 0 ? DwightConfig.Providers[_provider.SelectedIndex] : DwightConfig.ProviderAnthropic;
+
+    private string ChosenModel => _model.SelectedIndex > 0 && _model.SelectedIndex < _modelIds.Count ? _modelIds[_model.SelectedIndex] : "";
+
+    /// <summary>The chosen provider's models. A pin that is not one of them goes back to the profile, as in the web panel.</summary>
+    private void FillModels(string pinned)
+    {
+      _model.Items.Clear();
+      _modelIds.Clear();
+      _model.Items.Add("Off (use the profile)");
+      _modelIds.Add("");
+      foreach (var m in DwightConfig.ModelsForProvider(ChosenProvider)) { _model.Items.Add(m.DisplayName); _modelIds.Add(m.Id); }
+      _model.SelectedIndex = Math.Max(0, _modelIds.IndexOf(pinned ?? ""));
+    }
+
+    private void UpdateAppliesTo()
+    {
+      var key = _engine.SelectedIndex <= 0;
+      _appliesTo.Text = key ? "Used while Run on is API key." : "Not used now: Run on is " + (_engine.SelectedIndex == 1 ? "Claude Code" : "Codex") + ", which brings its own models.";
+      _provider.Enabled = _posture.Enabled = _model.Enabled = key;
     }
 
     private void RefreshKeyStatus()
     {
-      var has = false;
-      try { has = CredentialStore.Exists(CredentialStore.AnthropicTarget); } catch { }
-      _keyStatus.Text = has ? "Stored in Windows Credential Manager" : "Not set";
+      var needs = DwightConfig.ProviderNeedsKey(ChosenProvider);
+      var has = LlmProviders.HasKey(ChosenProvider);
+      _keyStatus.Text = !needs ? DwightConfig.ProviderLabel(ChosenProvider) + " needs no key" : has ? "Stored in Windows Credential Manager" : "Not set for " + DwightConfig.ProviderLabel(ChosenProvider);
+      _setKey.Visible = _clearKey.Visible = needs;
       _keyStatus.TextColor = has ? Brand.OnSurface : Brand.Subtle;
       _keyDot.BackgroundColor = Colors.Transparent;
       _keyDotColor = has ? Brand.Success : Brand.Warning;
       _keyDot.Invalidate();
     }
-
-    private static int IndexOf(string modelId)
-    {
-      for (var i = 0; i < DwightConfig.AnthropicModels.Count; i++)
-        if (string.Equals(DwightConfig.AnthropicModels[i].Id, modelId, StringComparison.OrdinalIgnoreCase)) return i;
-      return 0;
-    }
-
-    private static ModelInfo ModelAt(int index, ModelInfo fallback) =>
-      index >= 0 && index < DwightConfig.AnthropicModels.Count ? DwightConfig.AnthropicModels[index] : fallback;
-
-    private static string ModelIdAt(int index, string fallback) =>
-      index >= 0 && index < DwightConfig.AnthropicModels.Count ? DwightConfig.AnthropicModels[index].Id : fallback;
 
     // ---- small branded building blocks ----
 
@@ -245,7 +311,7 @@ namespace Dwight.UI
 
     private static Label GroupHeader(string text) => new Label
     {
-      Text = text.ToUpperInvariant(), Font = Brand.Title(11f, FontStyle.Bold), TextColor = Brand.AccentInk,
+      Text = text.ToUpperInvariant().Replace("&", "&&"), Font = Brand.Title(11f, FontStyle.Bold), TextColor = Brand.AccentInk,
     };
 
     private static Control Row(string label, Control field) => new TableLayout
@@ -256,7 +322,7 @@ namespace Dwight.UI
         new TableCell(field, true)) },
     };
 
-    private static Label Hint(string text) => new Label { Text = text, TextColor = Brand.Subtle, Font = Brand.Body(10.5f) };
+    private static Label Hint(string text) => new Label { Text = text, TextColor = Brand.Subtle, Font = Brand.Body(10.5f), Wrap = WrapMode.Word };
 
     private static Control Field(string text) => new Panel
     {

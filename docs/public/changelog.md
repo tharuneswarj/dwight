@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.2 - 30 December 2026
+
+**Fixed: Dwight in Rhino 7 beside other plug-ins**
+
+- In Rhino 7, when another plug-in had loaded a newer version of Microsoft WebView2 first, Dwight reported that WebView2 was missing. The dock did not appear and Settings opened in its plain form. Dwight now uses the WebView2 that is there.
+- In Rhino 7, Dwight no longer changes where other plug-ins keep their own WebView2 data.
+- Where WebView2 really is missing or cannot start, Dwight has a plain dock that opens its menu, notes can be written and edited, and the plain Settings window has **Run on** and **MCP mode**. Explain, Diagnose, Reorganise and Simplify work in plain windows, with every question, preview, Stop, Retry and Undo they need. The plain Settings window also chooses the provider, the profile and the model, and takes that provider's key. Step by step, Learn, the Build chat, History and the tour need WebView2.
+
 ## 1.1.1 - 22 December 2026
 
 **Run on: Claude Code or Codex is the whole app**

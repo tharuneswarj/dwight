@@ -714,10 +714,10 @@ namespace Dwight.Session.Tests
         Assert.DoesNotContain("On canvas", menu);
         Assert.DoesNotContain("\"oncanvas\"", menu);
       }
-      Assert.Contains("if (selCount >= 2) Sub(explain, \"Step by step\", doors.ExplainWalk);", Repo("Dwight", "UI", "ChordMenu.cs"));
-      Assert.Contains("ExplainWalk = () => LlmActions.Explain(Dwight.UI.ExplainModes.Walk),", Repo("Dwight", "DwightCanvasPopup.cs"));
+      Assert.Contains("if (selCount >= 2 && doors.ExplainWalk != null) Sub(explain, \"Step by step\", doors.ExplainWalk);", Repo("Dwight", "UI", "ChordMenu.cs"));
+      Assert.Contains("ExplainWalk = !WalkAvailable ? null : (Action)(() => LlmActions.Explain(Dwight.UI.ExplainModes.Walk)),", Repo("Dwight", "DwightCanvasPopup.cs"));
       // Brief DE: Learn is a Walk with questions, so it is group-only and shown with the Walk.
-      Assert.Contains("walk.Visible = learn.Visible = DwightActions.CurrentSelection().Count >= 2;", Repo("Dwight", "DwightTopBarMenu.cs"));
+      Assert.Contains("walk.Visible = learn.Visible = DwightCanvasPopup.WalkAvailable && DwightActions.CurrentSelection().Count >= 2;", Repo("Dwight", "DwightTopBarMenu.cs"));
     }
 
     [Fact]
@@ -741,7 +741,7 @@ namespace Dwight.Session.Tests
       Assert.Contains("ExplainOn(guids, mode ?? ExplainModes.ForCount(guids.Count));", actions);
       // Brief DE: a Learn run is a Walk when it is chosen, so it meets the same two rules.
       Assert.Contains("if ((mode == ExplainModes.Walk || mode == ExplainModes.Learn) && guids.Count < 2) mode = ExplainModes.Detailed;", actions);
-      Assert.Contains("if ((mode == ExplainModes.Walk || mode == ExplainModes.Learn) && !(popup is WebPanel)) mode = ExplainModes.Detailed;", actions);
+      Assert.Contains("if ((mode == ExplainModes.Walk || mode == ExplainModes.Learn) && !(popup is WebPanel))", actions);
       Assert.DoesNotContain("\"oncanvas\"", actions);
       Assert.DoesNotContain("\"on canvas\"", actions);
     }

@@ -82,7 +82,7 @@ namespace Dwight
       explain.DropDownItems.Add(learn);
       // A Walk is group-only (ADR-060): reveal it only when 2+ components are selected. The top-bar
       // menu is built once, so adapt at open-time rather than at construction.
-      explain.DropDownOpening += (s, e) => { try { walk.Visible = learn.Visible = DwightActions.CurrentSelection().Count >= 2; } catch { } };
+      explain.DropDownOpening += (s, e) => { try { walk.Visible = learn.Visible = DwightCanvasPopup.WalkAvailable && DwightActions.CurrentSelection().Count >= 2; } catch { } };
       mantis.DropDownItems.Add(explain);
 
       var diagnose = new ToolStripMenuItem(DwightVerbs.Diagnose);

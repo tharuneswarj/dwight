@@ -30,7 +30,14 @@ namespace Dwight
       // The chord lives in ONE place (Dwight.UI.DwightChord), because the first-run tour prints it and a
       // printed chord that disagrees with the handler teaches the user something untrue.
       if (!Dwight.UI.DwightChord.Held(Control.ModifierKeys)) return;
-      var menu = BuildMenu(NotePointAt(e.Location));
+      ShowMenu(e.Location);
+    }
+
+    /// <summary>The chord's menu at a point of the canvas: the chord opens it, and so does the Eto chip where there is no WebView2.</summary>
+    internal static void ShowMenu(System.Drawing.Point at, System.Drawing.PointF? notePoint = null)
+    {
+      if (_canvas == null) return;
+      var menu = BuildMenu(notePoint ?? NotePointAt(at));
       // WP-4.7 (hotfix, runtime round 1): dispose the strip and its per-item icon images (GDI resources)
       // AFTER the message loop is done with the menu. Disposing synchronously inside Closed ran while
       // WinForms was still unwinding the close - it crashed Rhino on click-away dismissal and could tear
@@ -41,7 +48,7 @@ namespace Dwight
         try { _canvas.BeginInvoke((Action)(() => DisposeMenu(menu))); }
         catch { }   // canvas handle gone (shutdown): leak one strip rather than dispose mid-teardown
       };
-      menu.Show(_canvas, e.Location);
+      menu.Show(_canvas, at);
     }
 
     private static void DisposeMenu(ContextMenuStrip menu)
@@ -68,14 +75,17 @@ namespace Dwight
       try { return _canvas.Viewport.UnprojectPoint(screen); } catch { return default; }
     }
 
+    /// <summary>Step by step and Learn run in a bar on the canvas that needs WebView2. Without it neither is on a menu.</summary>
+    internal static bool WalkAvailable => Dwight.UI.WebViewSupport.IsWebView2Available();
+
     /// <summary>The menu's shape is <see cref="Dwight.UI.ChordMenu"/>'s, GH-free so a test builds it (Brief EU); here it reads the live state and gets the live verbs.</summary>
     private static ContextMenuStrip BuildMenu(System.Drawing.PointF notePoint) =>
       Dwight.UI.ChordMenu.Build(DwightActions.CurrentSelection().Count, Dwight.UI.CanvasNotes.Shown, Dwight.UI.DwightTheme.Current() == "dark", new Dwight.UI.ChordDoors
       {
-        ExplainWalk = () => LlmActions.Explain(Dwight.UI.ExplainModes.Walk),
+        ExplainWalk = !WalkAvailable ? null : (Action)(() => LlmActions.Explain(Dwight.UI.ExplainModes.Walk)),
         ExplainDetailed = () => LlmActions.Explain(Dwight.UI.ExplainModes.Detailed),
         ExplainShort = () => LlmActions.Explain(Dwight.UI.ExplainModes.Short),
-        ExplainLearn = () => LlmActions.Explain(Dwight.UI.ExplainModes.Learn),
+        ExplainLearn = !WalkAvailable ? null : (Action)(() => LlmActions.Explain(Dwight.UI.ExplainModes.Learn)),
         Diagnose = LlmActions.Diagnose,
         Reorganise = LlmActions.Reorganise,
         Simplify = () => LlmActions.Simplify(),

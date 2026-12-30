@@ -32,8 +32,13 @@
 
 # -Rhino 9 (v1.1, 19 December) runs the same net8.0-windows build through Rhino 9's own Yak.exe and deploys to packages\9.0. MEASURED
 #   in the v1.1 release gate (v1.1-release-gate-2026-12-19.md, C5): Rhino 9's Yak tags it rh8_24-win, the same file name as the
-#   Rhino 8 package, and Rhino 9's Package Manager lists rh8_24 packages. So ONE rh8_24 package serves Rhino 8 and 9; publish
-#   artifacts\yak (rh8) and artifacts\yak7 (rh7) only. -Rhino 9 is for measuring that tag and deploying to Rhino 9, never for a push.
+#   Rhino 8 package, and Rhino 9's Package Manager lists rh8_24 packages. So the rh8_24 package installs in both, but food4Rhino then lists
+#   only Rhino 8 (22 December: Dwight 1.1.1 showed 7 and 8; Terra, which has an rh9_0 package, showed 9).
+#   -Rhino 9 is for measuring that tag and deploying to Rhino 9, never for a push.
+#
+# THREE PACKAGES PER RELEASE (Tharun, 22 December): rh7_38 from -Rhino 7, rh8_24 from -Rhino 8, and rh9_0, which -Rhino 8 also writes to
+#   artifacts\yak9 as a byte-for-byte copy of the rh8_24 file with the tag changed, McNeel's way to mark a package for another Rhino.
+#   Push all three.
 #
 # THE PLATFORM LINE: the manifest's last sentence names Rhino 8.24+. The Rhino 7 and Rhino 9 packages say their own Rhino instead
 #   (the "Manifest wording for Rhino 7" tracker row); the rest of the text is the same in all three. The rh8 package's "Rhino 8.24+."
@@ -109,6 +114,7 @@ if ($DryRun) {
   Write-Host "  would stamp:    version: $version  into  $(Join-Path $PSScriptRoot 'manifest.yml')  ->  $(Join-Path $dist 'manifest.yml')"
   Write-Host "  would copy:     $(Join-Path $PSScriptRoot 'icon.png')  ->  $(Join-Path $dist 'icon.png')"
   Write-Host "  would run:      `"$($found.Exe)`" build --platform win   (in $dist)"
+  if ($Rhino -eq 8) { Write-Host "  would copy:     the built .yak  ->  $(Join-Path $root 'artifacts\yak9'), with the tag rh9_0-win" }
   if ($yakTag) { Write-Host "  would rename:   the built .yak to the tag $yakTag" }
   if ($NoDeploy) { Write-Host '  would NOT deploy: -NoDeploy.' } else { Write-Host "  would deploy:   $dist\*.gha and $dist\*.dll  ->  $deployDir" }
   Write-Host '  would NOT push: `yak push` is a launch step, by hand.'
@@ -153,6 +159,14 @@ if ($yakTag) {
 }
 if ($built[0].Name -match '-any\.yak$|-any-') { throw "the package is tagged for any Rhino or platform ($($built[0].Name)); Dwight is Windows only and per Rhino" }
 Write-Host "Package: $($built[0].Name)"
+if ($Rhino -eq 8) {
+  $dist9 = Join-Path $root 'artifacts\yak9'
+  if (Test-Path $dist9) { Remove-Item $dist9 -Recurse -Force }
+  New-Item -ItemType Directory -Path $dist9 | Out-Null
+  $name9 = $built[0].Name -replace '-[^-]+-[^-]+\.yak$', '-rh9_0-win.yak'
+  Copy-Item -LiteralPath $built[0].FullName -Destination (Join-Path $dist9 $name9)
+  Write-Host "Package: $name9 (the same file, for Rhino 9) in $dist9"
+}
 Write-Host "yak build complete - the .yak package is in $dist. NOT pushed (publish is a launch step)."
 
 # 7. the deploy: put the built .gha and its loose DLLs where Grasshopper loads them from, and say what was copied.

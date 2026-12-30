@@ -55,7 +55,7 @@ namespace Dwight.UI
     /// <summary>The one window, attached now if it was not; null when it cannot exist (no WebView2), and then the verbs fall to the Eto popup.</summary>
     internal static DwightDock Host()
     {
-      if (_instance == null) Attach();
+      if (_instance == null && WebViewSupport.IsWebView2Available()) Attach();   // unavailable was said once, at startup; the Eto chip stands in
       return _instance;
     }
 
@@ -65,6 +65,7 @@ namespace Dwight.UI
       try
       {
         WebViewSupport.ForceWebView2();
+        if (!_watching) { _watching = true; WebViewSupport.Failed += OnWebViewFailed; }
         _instance = new DwightDock();
         _instance.Show();
         NativeWindowEffects.ApplyFloating(_instance);
@@ -85,13 +86,30 @@ namespace Dwight.UI
       }
       catch (Exception ex)
       {
-        // The dock has no Eto twin, so a WebView2-unavailable ctor throw legitimately means "no dock" (WP-5.6).
+        // A WebView2-unavailable ctor throw means the Eto chip stands in (EtoChip): the same corner, and the chord's menu.
         // But the reason USED to be swallowed silently - so a missing chip and a genuine bug looked identical.
         // Log which it is: an InvalidOperationException("WebView2 runtime is not available") is the by-design
         // path; anything else is a real dock bug to chase.
         Rhino.RhinoApp.WriteLine($"Dwight: dock did not attach - {ex.GetType().Name}: {ex.Message}");
         _instance = null;
+        EtoChip.Attach();
       }
+    }
+
+    private static bool _watching;
+
+    /// <summary>The browser failed after the dock was made: a blank square would be left in the corner, so it goes and the Eto chip takes its place.</summary>
+    private static void OnWebViewFailed()
+    {
+      Action a = () =>
+      {
+        var dead = _instance;
+        _instance = null;
+        try { dead?.Close(); } catch { }
+        EtoChip.Attach();
+      };
+      var app = Application.Instance;
+      if (app != null) app.AsyncInvoke(a); else a();
     }
 
     /// <summary>The first-run tour's last button ("Open Dwight") points here: the dock draws an amber ring around
@@ -108,7 +126,7 @@ namespace Dwight.UI
     private DwightDock()
     {
       // WP-5.6: probe WebView2 first, so a missing runtime throws here (-> Attach's catch, no dock) instead of
-      // an async failure leaving a dead blank dock rectangle. The dock is a convenience surface with no Eto twin.
+      // an async failure leaving a dead blank dock rectangle.
       if (!WebViewSupport.IsWebView2Available())
         throw new InvalidOperationException("WebView2 runtime is not available");
 
@@ -118,7 +136,7 @@ namespace Dwight.UI
       Resizable = false;
       BackgroundColor = Brand.Surface;
 
-      _web = new WebView { BrowserContextMenuEnabled = false };
+      _web = WebViewSupport.NewWebView();
       WebViewSupport.HardenNavigation(_web);   // WP-2.2: block external navigation
       _web.DocumentLoaded += (s, e) => { _loaded = true; foreach (var js in _pending) Exec(js); _pending.Clear(); Refresh(); };
       WebViewSupport.OnMessage(_web, Handle);

@@ -61,7 +61,7 @@ namespace Dwight.UI
       BackgroundColor = DwightTheme.Current() == "dark" ? Brand.Dark : Brand.White;
 
       WebViewSupport.ForceWebView2();
-      _web = new WebView { BrowserContextMenuEnabled = false };
+      _web = WebViewSupport.NewWebView();
       WebViewSupport.HardenNavigation(_web);
       _web.DocumentLoaded += (s, e) =>
       {

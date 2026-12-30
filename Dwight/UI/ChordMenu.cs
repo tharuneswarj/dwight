@@ -7,7 +7,7 @@ namespace Dwight.UI
   /// <summary>What each of the chord's items does when clicked. The chord (<c>DwightCanvasPopup</c>) wires these to the live verbs; a test wires them to a record.</summary>
   internal sealed class ChordDoors
   {
-    /// <summary>Explain's four rows, one door each, so the builder needs no mode ids; the chord gives each its <c>ExplainModes</c> id.</summary>
+    /// <summary>Explain's four rows, one door each, so the builder needs no mode ids; the chord gives each its <c>ExplainModes</c> id. Null leaves its row out.</summary>
     public Action ExplainWalk, ExplainDetailed, ExplainShort, ExplainLearn;
     public Action Diagnose, Reorganise, Simplify, Build;
     /// <summary>The two data-layer diagnostics, on the menu in a Debug build only.</summary>
@@ -52,10 +52,10 @@ namespace Dwight.UI
       // a Walk only makes sense for a group, so a single component shows Detailed + Short only.
       var explain = new ToolStripMenuItem(DwightVerbs.Explain);
       try { explain.Image = ActionIcons.Create(DwightVerbs.Explain, 16); } catch { }
-      if (selCount >= 2) Sub(explain, "Step by step", doors.ExplainWalk);
+      if (selCount >= 2 && doors.ExplainWalk != null) Sub(explain, "Step by step", doors.ExplainWalk);
       Sub(explain, "Detailed", doors.ExplainDetailed);
       Sub(explain, "Short", doors.ExplainShort);
-      if (selCount >= 2) Sub(explain, "Learn", doors.ExplainLearn);   // Brief DE: a Walk with practice questions, for this run only
+      if (selCount >= 2 && doors.ExplainLearn != null) Sub(explain, "Learn", doors.ExplainLearn);   // Brief DE: a Walk with practice questions, for this run only
       menu.Items.Add(explain);
 
       var diagnose = Add(DwightVerbs.Diagnose, doors.Diagnose);   // the fifth action, after Explain (ADR-059)

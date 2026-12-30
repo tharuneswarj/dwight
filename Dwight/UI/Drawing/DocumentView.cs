@@ -41,6 +41,7 @@ namespace Dwight.UI.Drawing
     private static Color CellEdge => Brand.Divider;
 
     private const float PadX = 22f, PadTop = 16f, PadBottom = 18f;
+    private const int FirstHeight = 40;
 
     private MarkdownDocument _doc;
     private string _plain;            // plain mode (errors / simple messages)
@@ -52,6 +53,9 @@ namespace Dwight.UI.Drawing
     public DocumentView()
     {
       BackgroundColor = Brand.Surface;
+      // The true height is measured while painting, and a control with no height is never painted. When Simplify's chooser stood in the window first, the
+      // message after it had no height and stayed blank (measured in Rhino 7, 30 December).
+      Height = FirstHeight;
       Paint += OnPaint;
       SizeChanged += (s, e) => { if (Width != _laidOutWidth) { _laidOutWidth = -1; Invalidate(); } };
     }
@@ -121,8 +125,11 @@ namespace Dwight.UI.Drawing
     private float SafePlainLayout(Graphics g, int width, string text)
     {
       var font = Brand.Body(12.5f);
-      var runs = new List<Run> { new Run(text, font, _plainColor, false) };
-      return Flow(g, runs, PadX, width - PadX, PadTop, font);
+      // Line by line: Flow reads a line break as a space, which ran a title into its sentence and a list of faults into one paragraph.
+      var y = PadTop;
+      foreach (var line in (text ?? "").Replace("\r", "").Split('\n'))
+        y = line.Trim().Length == 0 ? y + LineHeight(g, font) * 0.5f : Flow(g, new List<Run> { new Run(line, font, _plainColor, false) }, PadX, width - PadX, y, font);
+      return y;
     }
 
     private float RenderBlock(Graphics g, Block block, float left, float right, float y, int indent, bool isFirst)
@@ -208,7 +215,8 @@ namespace Dwight.UI.Drawing
 
     private float RenderListItem(Graphics g, ListItemBlock item, string marker, float left, float right, float y, Font font)
     {
-      var textLeft = left + 18f;
+      // A marker of two digits is wider than the usual indent, and ran into its text.
+      var textLeft = left + (marker == null ? 18f : Math.Max(18f, g.MeasureString(Brand.Body(font.Size), marker).Width + 6f));
       var first = true;
       foreach (var child in item.OfType<Block>())
       {

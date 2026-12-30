@@ -30,6 +30,17 @@ namespace Dwight.Session.Tests
 
     /// <summary>The tour's size on his screen: centred and inside. It passes on the old arithmetic too - which
     /// is the point. His defect was not here; this row is the proof, not a regression guard.</summary>
+    [Theory]
+    [InlineData(1793, 923, 1320, 512)]   // the simple chip's corner of a 1920x1080 screen: 600x520 opened almost entirely off it
+    [InlineData(400, 300, 400, 300)]     // room enough: left where it was asked for
+    [InlineData(-50, -10, 0, 0)]
+    public void A_window_by_the_mouse_is_kept_whole_on_the_screen(double x, double y, double atX, double atY)
+    {
+      var at = WindowPlacement.KeepInside(new WindowPlacement.Rect(0, 0, 1920, 1032), x, y, 600, 520);
+      Assert.Equal((atX, atY), at);
+      Assert.Equal((0.0, 0.0), WindowPlacement.KeepInside(new WindowPlacement.Rect(0, 0, 500, 400), x, y, 600, 520));   // too big: its top left stays
+    }
+
     [Fact]
     public void The_tour_on_his_screen_is_centred_and_inside()
     {

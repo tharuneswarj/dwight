@@ -163,12 +163,12 @@ namespace Dwight.Session.Tests
       var shortAt = chord.IndexOf("\"Short\"", StringComparison.Ordinal);
       var learn = chord.IndexOf("\"Learn\"", StringComparison.Ordinal);
       Assert.True(walk > 0 && walk < detailed && detailed < shortAt && shortAt < learn);
-      Assert.Contains("if (selCount >= 2) Sub(explain, \"Learn\", doors.ExplainLearn);", chord);
-      Assert.Contains("ExplainLearn = () => LlmActions.Explain(Dwight.UI.ExplainModes.Learn),", Source("Dwight", "DwightCanvasPopup.cs"));
+      Assert.Contains("if (selCount >= 2 && doors.ExplainLearn != null) Sub(explain, \"Learn\", doors.ExplainLearn);", chord);
+      Assert.Contains("ExplainLearn = !WalkAvailable ? null : (Action)(() => LlmActions.Explain(Dwight.UI.ExplainModes.Learn)),", Source("Dwight", "DwightCanvasPopup.cs"));
 
       var bar = Source("Dwight", "DwightTopBarMenu.cs");
       Assert.Contains("new ToolStripMenuItem(\"Learn\")", bar);
-      Assert.Contains("walk.Visible = learn.Visible = DwightActions.CurrentSelection().Count >= 2;", bar);
+      Assert.Contains("walk.Visible = learn.Visible = DwightCanvasPopup.WalkAvailable && DwightActions.CurrentSelection().Count >= 2;", bar);
     }
 
     [Fact]

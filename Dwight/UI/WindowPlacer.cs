@@ -57,6 +57,24 @@ namespace Dwight.UI
       catch { /* placement is cosmetic: never let it cost the window, let alone Rhino */ }
     }
 
+    /// <summary>Beside the mouse, and whole on the mouse's screen. For the simple result window, which cannot be dragged: from the simple chip in the
+    /// corner of the canvas the mouse is at the edge of the screen, and it opened almost entirely off it.</summary>
+    public static void PlaceByMouse(Window window)
+    {
+      if (window == null) return;
+      try
+      {
+        var mouse = MousePoint();
+        var screens = Screen.Screens?.ToList() ?? new List<Screen>();
+        if (mouse == null || screens.Count == 0) return;
+        var i = WindowPlacement.PickScreen(screens.Select(s => ToRect(s.Bounds)).ToList(), mouse, null, 0);
+        var size = window.Size;
+        var (x, y) = WindowPlacement.KeepInside(ToRect(screens[i].WorkingArea), mouse.Value.X + 12, mouse.Value.Y + 12, size.Width, size.Height);
+        window.Location = new Point((int)Math.Round(x), (int)Math.Round(y));
+      }
+      catch { /* placement is cosmetic, as above */ }
+    }
+
     private static WindowPlacement.Rect ToRect(RectangleF r) => new WindowPlacement.Rect(r.X, r.Y, r.Width, r.Height);
 
     /// <summary>The centre of Grasshopper's window in Eto LOGICAL points, or null when it is not showing (at
